@@ -2,7 +2,7 @@ import {captureViewFocus,restoreViewFocus} from './view-focus.js';
 import {researchDuration} from './duration.js';
 import {plannedStartText,plannedDelivery,plannedDeliveryText,productionBufferText,replenishmentText} from './forecast-ui.js';
 import {researchCountdown} from './research-timing.js';
-import {AREAS,LABELS,clone,count,blocked,tasksFor,forecast,nextVisit,researchPowerUsed} from './engine.js';
+import {AREAS,LABELS,clone,count,blocked,tasksFor,forecast,nextVisit,researchPowerUsed,freeDeliverySlots} from './engine.js';
 import {applySessionBatch} from './session-actions.js';
 import {resourceMarkup} from './resource-ui.js';
 
@@ -45,7 +45,7 @@ export function createSessionWorkspace({getState,commit,data,date,money,getForec
   const suggested=context.plan.delivery;
   const rows=s.ships.map(ship=>{const ready=ship.end<=Date.now();return `<article class="ws-action-row" data-ws-ship="${ship.id}"><div class="ws-row-title"><strong>${ship.quantity} ${LABELS[ship.resource]}</strong><span class="badge ${ready?'':'active'}" data-ws-due="${ship.end}">${ready?'Ready to collect':'In transit'}</span></div><p>Payout ${money(ship.value)} · ${ship.staffIds.length} staff · due ${date(ship.end,true)}</p>${included('ws-collected-'+ship.id,'My cash already includes this payment')}${button('collect','Record collection',`data-ws-id="${ship.id}" ${ready?'':'disabled'}`)}${timer('delivery',ship.id,ship.end)}</article>`;}).join('')||'<p class="muted">No outgoing deliveries.</p>';
   const sent=s.ships.find(x=>x.recordToken===context.dispatchToken),recorded=s.session.actionKeys?.includes(context.dispatchToken);
-  const dispatchRow=recorded?`<div class="ws-recorded">✓ Dispatch recorded${sent?': '+sent.quantity+' '+LABELS[sent.resource]:''}. It is already in your delivery list.</div>${button('another-dispatch','Record another delivery')}`:`<form data-ws-form="dispatch" class="ws-dispatch"><h4>${suggested?'Send this session’s planned delivery':'Send a delivery if needed'}</h4><p class="muted">${suggested?'Suggested: '+plannedDeliveryText(context.plan,money)+'.':'No sale is currently suggested. You can still record a delivery here.'} Payment arrives after ${data.wiki.deliveryHours} hours.</p>${suggested?.replenishment?'<p class="hint">'+replenishmentText(suggested)+'</p>':''}<div class="inline-fields"><label>Resource<select id="ws-dispatch-resource">${LABELS.map((name,i)=>`<option value="${i}" ${i===(suggested?.resource??2)?'selected':''}>${name}</option>`).join('')}</select></label><label>Quantity<input id="ws-dispatch-quantity" type="number" min="1" step="1" required value="${Math.max(1,suggested?.quantity??0)}"></label></div>${included('ws-dispatch-reflected','My resources already reflect this dispatch')}<button type="submit" class="secondary">Record dispatch</button><p class="hint">Record this after sending it in BRM5. The tracker saves its resource cost and outgoing timer.</p></form>`;
+  const dispatchRow=recorded?`<div class="ws-recorded">✓ Dispatch recorded${sent?': '+sent.quantity+' '+LABELS[sent.resource]:''}. It is already in your delivery list.</div>${button('another-dispatch','Record another delivery')}`:`<form data-ws-form="dispatch" class="ws-dispatch"><h4>${suggested?'Send this session’s planned delivery':'Send a delivery if needed'}</h4><p class="muted">${suggested?'Suggested: '+plannedDeliveryText(context.plan,money)+'.':'No sale is currently suggested. You can still record a delivery here.'} Payment arrives after ${data.wiki.deliveryHours} hours.</p>${suggested?.replenishment?'<p class="hint">'+replenishmentText(suggested)+'</p>':''}<div class="inline-fields"><label>Resource<select id="ws-dispatch-resource">${LABELS.map((name,i)=>`<option value="${i}" ${i===(suggested?.resource??2)?'selected':''}>${name}</option>`).join('')}</select></label><label>Quantity<input id="ws-dispatch-quantity" aria-describedby="ws-dispatch-capacity" type="number" min="1" step="1" required value="${Math.max(1,suggested?.quantity??0)}"></label></div>${included('ws-dispatch-reflected','My resources already reflect this dispatch')}<p id="ws-dispatch-capacity" class="hint" role="status"></p><button type="submit" class="secondary">Record dispatch</button><p class="hint">Record this after sending it in BRM5. The tracker saves its resource cost and outgoing timer.</p></form>`;
   return `<section class="ws-card"><div class="ws-section-title"><div><h3>3. Deliveries</h3><p>Collect each ready payment or record the delivery you sent. Each action saves once.</p></div></div><div class="ws-delivery-list">${rows}</div>${dispatchRow}</section>`;
  }
  function research(s){
@@ -69,7 +69,27 @@ export function createSessionWorkspace({getState,commit,data,date,money,getForec
   const power=researchPowerUsed(s,tasksFor(s,data));$('[data-ws-power]').textContent=`${Math.max(0,s.power-power)} / ${s.power} power free`;
   $$('[data-ws-action="research-start"]').forEach(el=>{const id=Number(el.dataset.wsId),task=tasksFor(s,data).find(t=>t.id===id),why=blocked(task,s,tasksFor(s,data),Date.now(),$('#ws-research-reflected').checked);el.disabled=why.length>0||(!context.plan.ready&&!context.manualStarts.has(id));el.textContent=$('#ws-research-reflected').checked?'Record start · balances unchanged':'Record start · −'+money(task.cost);$(`[data-ws-blocker="${id}"]`).textContent=why.join(' · ');});
   const suggested=$('[data-ws-action="suggested-assign"]');if(suggested)suggested.disabled=!context.plan.ready;
-  const form=$('[data-ws-form="dispatch"]');if(form){form.querySelector('button[type=submit]').disabled=!context.plan.ready&&!context.inputDrafts.has('#ws-dispatch-quantity')&&!context.inputDrafts.has('#ws-dispatch-resource');const resource=Number($('#ws-dispatch-resource').value),q=Number($('#ws-dispatch-quantity').value);form.querySelector('button[type=submit]').textContent=$('#ws-dispatch-reflected').checked?'Record dispatch · stock unchanged':'Record dispatch · −'+quantity(q)+' '+short[resource];}
+  const form = $('[data-ws-form="dispatch"]');
+  if (form) {
+   const resource = Number($('#ws-dispatch-resource').value);
+   const input = $('#ws-dispatch-quantity');
+   const units = input.valueAsNumber;
+   const reflected = $('#ws-dispatch-reflected').checked;
+   const capacity = freeDeliverySlots(s, data.wiki).reduce((sum, slot) => sum + slot.capacity, 0);
+   const stock = s.res[resource];
+   const validQuantity = input.checkValidity() && Number.isInteger(units) && units > 0;
+   const waiting = !context.plan.ready && !context.inputDrafts.has('#ws-dispatch-quantity') && !context.inputDrafts.has('#ws-dispatch-resource');
+   const submit = form.querySelector('button[type=submit]');
+   submit.disabled = waiting || !validQuantity || units > capacity || (!reflected && units > stock);
+   submit.textContent = reflected ? 'Record dispatch · stock unchanged' : validQuantity ? 'Record dispatch · −' + quantity(units) + ' ' + short[resource] : 'Record dispatch';
+   const available = capacity ? quantity(capacity) + ' units of delivery capacity available.' : 'No delivery staff are free.';
+   let hint = available;
+   if (capacity && !validQuantity) hint += ' Enter a whole quantity of at least 1.';
+   else if (capacity && units > capacity) hint += ' Reduce the quantity to fit your available capacity.';
+   else if (capacity && !reflected && units > stock) hint += ' Only ' + quantity(stock) + ' ' + short[resource] + ' in recorded stock.';
+   const capacityMessage = $('#ws-dispatch-capacity');
+   if (capacityMessage.textContent !== hint) capacityMessage.textContent = hint;
+  }
   $$('[data-ws-action="collect"]').forEach(el=>{const ship=s.ships.find(x=>x.id===el.dataset.wsId);if(!ship)return;el.disabled=ship.end>Date.now();el.textContent=$('#ws-collected-'+ship.id).checked?'Record collection · cash unchanged':'Record collection · +'+money(ship.value);});
  }
  function dirty(section){context.dirty.add(section);$('#workspace-unsaved').hidden=false;refreshEligibility();}
@@ -86,6 +106,7 @@ export function createSessionWorkspace({getState,commit,data,date,money,getForec
  dialog.addEventListener('input',event=>{
   if(!context)return;const form=event.target.closest('[data-ws-form]');if(form&&['balances','staff','ops','ranks'].includes(form.dataset.wsForm))dirty(form.dataset.wsForm);
   rememberInput(event.target);if(event.target.id==='ws-research-search')filterResearch();
+  if(form?.dataset.wsForm==='dispatch')refreshEligibility();
  });
  dialog.addEventListener('change',event=>{
   if(!context)return;

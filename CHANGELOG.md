@@ -4,6 +4,10 @@ Short release notes for BRM5 HQ Planner, newest first. The version shown in the 
 
 Version numbers describe the size of an update: **major.minor.patch**. The first number is a large app, code or UI overhaul; the second is a noticeable user-experience improvement; the third is a small fix or subtle change. Increasing a higher number resets the lower numbers to zero.
 
+## [1.4.3] — 2026-12-04
+
+- Fixed minor bugs.
+
 ## [1.4.2] — 2026-11-27
 
 - Adjusted 7.62x51mm NATO Linked Ammunition values after the in-game update: $8,500 research cost and 140% research power.

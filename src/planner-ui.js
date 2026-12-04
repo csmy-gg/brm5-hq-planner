@@ -82,8 +82,23 @@ export function createPlannerUI({getState,persistence,commit,adopt,onPreferences
   $('#confirm-reset').onclick=async()=>{const button=$('#confirm-reset');if(button.disabled)return;button.disabled=true;resetting=true;$('#cancel-reset').disabled=true;$('#reset-backup').disabled=true;$('#reset-error').textContent='Resetting your HQ. Please wait for confirmation…';try{const empty=await persistence.resetProfile();clearDrafts();adopt(empty);resetDialog.close();drawer.close();$('#setup-guide').open=true;location.hash='#guide';notify('HQ reset to the empty template. Setup is ready.');}catch(error){$('#reset-error').textContent=error.message;}finally{button.disabled=false;resetting=false;$('#cancel-reset').disabled=false;$('#reset-backup').disabled=false;syncStatus();}};
   resetDialog.addEventListener('close',()=>$('#reset-hq').focus());
   document.querySelectorAll('[data-open-settings]').forEach(button=>button.onclick=()=>open(0,button));
-  document.addEventListener('click',event=>{if(event.target.closest('a[href="#guide"]'))$('#setup-guide').open=true;const contextualLink=event.target.closest('a[href="#sale"]');if(contextualLink)$('#sale').closest('details').open=true;const link=event.target.closest('a[href="#settings"]');if(link){event.preventDefault();open(Number(link.dataset.settingsSection??3),link);}});
-  window.addEventListener('hashchange',()=>{if(location.hash==='#settings')open(3);});if(location.hash==='#settings')queueMicrotask(()=>open(3));
+  document.addEventListener('click',event=>{if(event.target.closest('a[href="#guide"]'))$('#setup-guide').open=true;const contextualLink=event.target.closest('a[href="#sale"]');if(contextualLink)$('#sale').closest('details').open=true;});
+  const settingsSections = new Map([['#settings', 3]]);
+  document.querySelectorAll('a[data-settings-section]').forEach(link => {
+    const group = Number(link.dataset.settingsSection);
+    settingsSections.set(link.hash, group);
+    link.addEventListener('click', event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      open(group, link);
+    });
+  });
+  function openSettingsFromHash() {
+    const group = settingsSections.get(location.hash);
+    if (group !== undefined) open(group);
+  }
+  window.addEventListener('hashchange', openSettingsFromHash);
+  queueMicrotask(openSettingsFromHash);
   window.addEventListener('storage',event=>{if(event.key===PREFERENCES_KEY&&!drawer.open){preferences=readPreferences();apply(preferences);}});
   apply(preferences);
   installSeasonal({getPreferences:()=>preferences,selectTheme:theme=>{preferences=savePreferences({...preferences,theme});apply(preferences);},refresh:()=>{const current=readPreferences();if(!drawer.open&&JSON.stringify(current)!==JSON.stringify(preferences)){preferences=current;applyPreferences(preferences);}else if(drawer.open)applyPreferences(fieldPreferences());},isEditing:()=>drawer.open||Boolean(document.querySelector('dialog[open]'))||hasDrafts()});

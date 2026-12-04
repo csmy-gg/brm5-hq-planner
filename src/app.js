@@ -252,7 +252,20 @@ document.querySelector('nav a[href="#guide"]').addEventListener('click',()=>{gui
 $('#guide-export').onclick=()=>$('#export').click();
 $('#guide-import').onclick=()=>$('#import').click();
 
-$('#finish-setup').onclick=()=>{const result=act(()=>{const n=clone(state);if(n.power<=0||metrics(n,DATA.wiki).capacity<=0||nextVisit(n)===null)throw Error('Save your research power, storage and first visit in Planning settings before finishing setup.');n.setupComplete=true;return n;},'Setup complete. Your first session is ready.');if(result){guide.open=false;location.hash='#today';}};
+const setupRequirements = 'Save your research power, storage and first visit in Planning settings before finishing setup.';
+$('#finish-setup').onclick = () => {
+ const result = act(() => {
+  const n = clone(state);
+  if (n.power <= 0 || metrics(n, DATA.wiki).capacity <= 0 || nextVisit(n) === null) throw Error(setupRequirements);
+  n.setupComplete = true;
+  return n;
+ }, 'Setup complete. Your first session is ready.');
+ if (result) {
+  if ($('#persistent-error span').textContent === setupRequirements) $('#persistent-error').hidden = true;
+  guide.open = false;
+  location.hash = '#today';
+ }
+};
 accountUI=createAccountUI({persistence,getState:()=>state,toast});accountUI.render();
 const updateNotice=installUpdateNotice({version:__HQ_APP_VERSION__,current:__HQ_RELEASE_ID__,onSettings:group=>plannerUI.open(group)});
 updateNotice.consider(state);
