@@ -979,7 +979,7 @@
       ],
       "cost": 4750,
       "power": 110,
-      "hours": 0,
+      "hours": 24,
       "category": "Manufacturing",
       "prerequisites": [
         "Cosmetic & Indicative Finishing II"
