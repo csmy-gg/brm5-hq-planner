@@ -4,6 +4,11 @@ Short release notes for BRM5 HQ Planner, newest first. The version shown in the 
 
 Version numbers describe the size of an update: **major.minor.patch**. The first number is a large app, code or UI overhaul; the second is a noticeable user-experience improvement; the third is a small fix or subtle change. Increasing a higher number resets the lower numbers to zero.
 
+## [1.5.0] — 2026-12-12
+
+- Added a Christmas theme you can preview and keep from Appearance settings.
+- Added an optional Christmas invitation that restores your previous look on 2 January.
+
 ## [1.4.4] — 2026-12-11
 
 - Corrected Cosmetic & Indicative Finishing III to take 24 hours.

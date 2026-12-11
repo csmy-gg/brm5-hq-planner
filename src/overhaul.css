@@ -154,3 +154,17 @@ body{font-size:.9375rem;line-height:1.65}p,li,label,h1,h2,h3,h4,a,button{overflo
 
 @media(max-width:850px){.topbar{grid-template-columns:minmax(0,1fr)}.topbar>div,.topbar .date-box{min-width:0;max-width:100%}.date-box #feedback-button{max-width:100%;white-space:normal;overflow-wrap:anywhere}.date-box #today-date{overflow-wrap:anywhere}}
 @media(max-width:600px){.daily-balances .inventory-grid{grid-template-columns:minmax(0,1fr)}.daily-balances #inventory-fields label{white-space:normal;overflow-wrap:anywhere;min-width:0}}
+
+/* Christmas uses the same surface and status tokens as the regular themes. */
+:root[data-theme=christmas]{color-scheme:dark;--bg:#111d18;--surface:#192b22;--subtle:#243d31;--ink:#fff5e3;--muted:#c8d8ca;--line:#83958a;--green:#ff839f;--dark:#762239;--accent:#ff839f;--focus:#ffb4c6;--danger:#ffb6bd;--orange:#ffd292;--sidebar-bg:#14231c;--sidebar-ink:#fff5e3;--sidebar-muted:#c8d8ca;--sidebar-line:#83958a;--sidebar-active:#2c4637;--sidebar-accent:#ff839f}
+:root[data-theme=christmas] .secondary,.seasonal-invitation[data-season=christmas] .primary{background:#a72248;color:#fff5e3}
+:root[data-theme=christmas] .christmas-evergreen{
+ display:inline-block;width:.66em;height:.78em;margin-inline-start:.3em;vertical-align:-.1em;
+ background:radial-gradient(circle at 54% 26%,#fff5e3 0 6%,transparent 7%),radial-gradient(circle at 40% 49%,#a72248 0 7%,transparent 8%),radial-gradient(circle at 67% 67%,#a72248 0 7%,transparent 8%),radial-gradient(circle at 29% 73%,#fff5e3 0 6%,transparent 7%),#a7d6a8;
+ clip-path:polygon(50% 0,74% 32%,63% 32%,87% 57%,73% 57%,100% 83%,59% 83%,59% 100%,41% 100%,41% 83%,0 83%,27% 57%,13% 57%,37% 32%,26% 32%);
+}
+.christmas-evergreen{display:none}
+.christmas-choice{display:flex;align-items:center;gap:.75rem;margin-top:1rem}
+.christmas-choice p{margin:0 0 .45rem}
+.christmas-swatch{flex:0 0 2.5rem;height:2.5rem;border:1px solid var(--line);border-radius:.5rem;background:linear-gradient(135deg,#192b22 0 54%,#fff5e3 54% 76%,#ff839f 76%)}
+.seasonal-invitation[data-season=christmas]{border-inline-start:.25rem solid #a72248}
