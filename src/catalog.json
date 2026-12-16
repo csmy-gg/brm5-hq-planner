@@ -1490,7 +1490,7 @@
       ],
       "cost": 14500,
       "power": 180,
-      "hours": 6.25,
+      "hours": 30.25,
       "category": "Manufacturing",
       "prerequisites": [
         "Mechanical Joining II"

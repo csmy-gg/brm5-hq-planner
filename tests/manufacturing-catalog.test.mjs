@@ -7,7 +7,7 @@ import {DATA} from '../src/full-data.js';
 import {createEmptyProfile} from '../src/empty-profile.js';
 import {start,blocked} from '../src/engine.js';
 import {researchDuration} from '../src/duration.js';
-const reportedDurations=new Map([[21,24]]);
+const reportedDurations=new Map([[21,24],[9,30.25]]);
 import {consumeUpdateNotice,UPDATE_INTENT_KEY} from '../src/update-notice.js';
 test('all 68 Manufacturing panels match the video with current screenshot overrides',()=>{assert.equal(fixture.length,68);assert.equal(new Set(fixture.map(t=>t.id)).size,68);for(const historical of fixture){const expected=latest.find(t=>t.id===historical.id)||recent.find(t=>t.id===historical.id)||historical;const actual=DATA.tasks.find(t=>t.id===expected.id);assert.equal(actual.category,'Manufacturing');assert.deepEqual({id:actual.id,power:actual.power,res:actual.res,cost:actual.cost,hours:actual.hours},{...expected,hours:reportedDurations.get(expected.id)??expected.hours},actual.name);}});
 
@@ -27,4 +27,15 @@ test('Cosmetic & Indicative Finishing III displays and records a 24-hour duratio
  assert.equal(researchDuration(task.hours),'24h');
  const next=start(state,id,DATA.tasks,now);
  assert.equal(next.status[id].end,now+24*60*60*1000);
+});
+
+test('Mechanical Joining III displays and records a 30-hour, 15-minute duration',()=>{
+ const now=Date.UTC(2026,11,16,12),id=9;
+ const task=DATA.tasks.find(t=>t.id===id);
+ const state=createEmptyProfile(DATA.tasks,{now,timezone:'Europe/Prague'});
+ for(const dep of task.deps)state.status[dep]={state:'done'};
+ Object.assign(state,{cash:task.cost,res:[...task.res],reserve:0,power:task.power});
+ assert.equal(researchDuration(task.hours),'30h 15m');
+ const next=start(state,id,DATA.tasks,now);
+ assert.equal(next.status[id].end,now+(30*60+15)*60*1000);
 });
