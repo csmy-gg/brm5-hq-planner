@@ -1,16 +1,18 @@
 import {forecast,FORECAST_LIMIT} from './engine.js';
 
-function validResult(f){
+function validResult(f,profile){
  const vector=v=>Array.isArray(v)&&v.length===4&&v.every(Number.isFinite);
  const balance=b=>Number.isFinite(b?.cash)&&vector(b.res);
  const m=f?.metrics;
  if(!vector(m?.rates)||![m.capacity,m.ops,m.delivery].every(Number.isFinite)||!Array.isArray(f.rows))return false;
  if(typeof f.finished!=='boolean'||(f.finished&&!Number.isFinite(f.finish)))return false;
- if(!f.rows.length)return f.finished||f.needsSetup===true;
+ if(!f.rows.length)return (f.finished&&f.progress===undefined)||f.needsSetup===true;
+ const known=id=>Number.isInteger(id)&&Object.hasOwn(profile.status,id);
  return f.rows.every(r=>r&&[r.time,r.visitEnd,r.scheduledTime,r.collected].every(Number.isFinite)&&
   balance(r.before)&&balance(r.after)&&vector(r.assign)&&
-  [r.starts,r.completes].every(a=>Array.isArray(a)&&a.every(Number.isInteger))&&
-  Array.isArray(r.researchSteps)&&r.researchSteps.every(x=>Number.isInteger(x?.id)&&Number.isFinite(x.at))&&
+  [r.starts,r.completes].every(a=>Array.isArray(a)&&a.every(known))&&
+  Array.isArray(r.researchSteps)&&r.researchSteps.every(x=>known(x?.id)&&Number.isFinite(x.at)&&Number.isFinite(x.end))&&
+  Array.isArray(r.scheduleWarnings)&&r.scheduleWarnings.every(x=>typeof x==='string')&&
   (!r.delivery||[r.delivery.at,r.delivery.value,r.delivery.quantity,r.delivery.resource].every(Number.isFinite)));
 }
 
@@ -37,14 +39,14 @@ export function createForecastController({data,compute,onChange=()=>{},workerFac
     const entry=callbacks.get(message.id);if(!entry)return;
     callbacks.delete(message.id);
     if(message.error)entry.reject(Error(message.error));
-    else if(data&&!validResult(message.result))entry.reject(Error('Invalid forecast response'));
+    else if(data&&!validResult(message.result,entry.profile))entry.reject(Error('Invalid forecast response'));
     else entry.resolve(message.result);
    };
    worker.onerror=worker.onmessageerror=failWorker;
   }catch{workerFailed=true;}
   if(workerFailed)return Promise.resolve().then(fallback);
   const id=++workerCompute.sequence;
-  return new Promise((resolve,reject)=>{callbacks.set(id,{resolve,reject});try{worker.postMessage({id,profile,at,visit});}catch(e){callbacks.delete(id);reject(e);}}).catch(()=>{failWorker();return fallback();});
+  return new Promise((resolve,reject)=>{callbacks.set(id,{resolve,reject,profile});try{worker.postMessage({id,profile,at,visit});}catch(e){callbacks.delete(id);reject(e);}}).catch(()=>{failWorker();return fallback();});
  }
  workerCompute.sequence=0;
  const calculate=compute||workerCompute;

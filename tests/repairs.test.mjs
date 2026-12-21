@@ -24,7 +24,7 @@ test('V210-QA-001 exact recorded costs and reversible debits',()=>{
  }
 });
 test('V210-QA-002 malformed replies fallback',async()=>{
- for(const bad of [{rows:[{}]},{rows:[null]},{},{rows:[]},{...forecast(ready(),DATA,now),metrics:null}]){
+ for(const bad of [{...forecast(ready(),DATA,now),rows:[]},{rows:[{}]},{rows:[null]},{},{rows:[]},{...forecast(ready(),DATA,now),metrics:null}]){
   const c=createForecastController({data:DATA,workerFactory:()=>({postMessage({id}){this.onmessage({data:{id,result:bad}})},terminate(){}})});
   assert.equal((await c.request(ready(),now)).rows[0].starts[0],2);
  }
