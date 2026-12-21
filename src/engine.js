@@ -35,7 +35,7 @@ export function researchBlockers(t,s,tasks,now=Date.now(),costsAlreadyPaid=false
  if(power+t.power>s.power)why.push({kind:'power',used:power,required:t.power});
  if(!costsAlreadyPaid){
   if(s.cash-t.cost<s.reserve)why.push({kind:'cash',missing:s.reserve-(s.cash-t.cost)});
-  t.res.forEach((n,i)=>{if(n>s.res[i]+1e-6)why.push({kind:'material',resource:i,missing:n-s.res[i]});});
+  t.res.forEach((n,i)=>{if(n>s.res[i])why.push({kind:'material',resource:i,missing:n-s.res[i]});});
  }
  return why;
 }
@@ -46,7 +46,7 @@ export function blocked(t,s,tasks,now=Date.now(),costsAlreadyPaid=false){
    case 'prerequisites':return 'Complete prerequisites first';
    case 'power':return 'Not enough free research power';
    case 'cash':return 'Cash would fall below your reserve';
-   case 'material':return `Need ${Math.ceil(issue.missing)} more ${LABELS[issue.resource]}`;
+   case 'material':return `Need ${issue.missing<0.01?'less than 0.01':Math.ceil(issue.missing)} more ${LABELS[issue.resource]}`;
   }
  });
 }

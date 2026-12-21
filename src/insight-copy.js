@@ -26,13 +26,13 @@ export function describeIssue(issue,date){
   case 'busy':return item('Shared power',x.free+' of '+x.required+' required power is free.'+(when?' Enough frees up at '+when+'.':''),'research');
   case 'prerequisites':return item('Prerequisites',x.ids.length+' still need confirmation. Check the research tree.','research');
   case 'cash':case 'reserve':{
-   const detail=x.ready||x.pending?' After collecting '+dollars(x.ready+x.pending)+', you’ll still need '+dollars(x.outstanding)+'.':'';
+   const detail=x.ready||x.pending?' '+dollars(x.ready)+' ready and '+dollars(x.pending)+' in transit. After collecting these payments you’ll still need '+dollars(x.outstanding)+'.':'';
    const reserve=x.reserve?' to keep '+dollars(x.reserve)+' in reserve':'';
    const balance=x.required&&x.reserve?' You have '+dollars(x.available)+' available for the '+dollars(x.required)+' cost.':'';
    return item(x.kind==='reserve'?'Protected reserve':'Cash shortfall',dollars(x.missing)+' more needed'+reserve+'.'+(detail||balance),x.kind==='reserve'?'planning':'balances');
   }
   case 'arrival':return item('Pending income',dollars(x.pending)+' in transit will cover the shortfall after collection.'+(x.firstArrival!==x.at?' Enough arrives by '+when+'.':''),'delivery');
-  case 'collect':return item('Unrecorded income',dollars(x.ready)+' available to collect.'+(x.ready<x.missing?' Another '+dollars(x.missing-x.ready)+' is still in transit.':''),'delivery');
+  case 'collect':return item('Unrecorded income',dollars(x.ready)+' available to collect.'+(x.ready<x.missing?' '+dollars(x.pending)+' is still in transit. After collection you need '+dollars(x.missing-x.ready)+' more.':''),'delivery');
   case 'delivery-capacity':return x.level==='action'?
    item('Delivery staff','Recording the arrived payment will free staff for another delivery.','delivery'):x.level==='wait'?
    item('Delivery staff', 'All slots are busy. Collect the next payment to free staff.'+(when?' Due '+when+'.':''),'delivery'):

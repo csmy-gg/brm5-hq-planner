@@ -1,5 +1,19 @@
 import {forecast,FORECAST_LIMIT} from './engine.js';
 
+function validResult(f){
+ const vector=v=>Array.isArray(v)&&v.length===4&&v.every(Number.isFinite);
+ const balance=b=>Number.isFinite(b?.cash)&&vector(b.res);
+ const m=f?.metrics;
+ if(!vector(m?.rates)||![m.capacity,m.ops,m.delivery].every(Number.isFinite)||!Array.isArray(f.rows))return false;
+ if(typeof f.finished!=='boolean'||(f.finished&&!Number.isFinite(f.finish)))return false;
+ if(!f.rows.length)return f.finished||f.needsSetup===true;
+ return f.rows.every(r=>r&&[r.time,r.visitEnd,r.scheduledTime,r.collected].every(Number.isFinite)&&
+  balance(r.before)&&balance(r.after)&&vector(r.assign)&&
+  [r.starts,r.completes].every(a=>Array.isArray(a)&&a.every(Number.isInteger))&&
+  Array.isArray(r.researchSteps)&&r.researchSteps.every(x=>Number.isInteger(x?.id)&&Number.isFinite(x.at))&&
+  (!r.delivery||[r.delivery.at,r.delivery.value,r.delivery.quantity,r.delivery.resource].every(Number.isFinite)));
+}
+
 export function planningSnapshot(profile){const {history,...planning}=profile;return structuredClone(planning);}
 export function forecastKey(profile,at,identity='guest',visit=null){
  const snapshot=planningSnapshot(profile);
@@ -23,7 +37,7 @@ export function createForecastController({data,compute,onChange=()=>{},workerFac
     const entry=callbacks.get(message.id);if(!entry)return;
     callbacks.delete(message.id);
     if(message.error)entry.reject(Error(message.error));
-    else if(data&&!Array.isArray(message.result?.rows))entry.reject(Error('Invalid forecast response'));
+    else if(data&&!validResult(message.result))entry.reject(Error('Invalid forecast response'));
     else entry.resolve(message.result);
    };
    worker.onerror=worker.onmessageerror=failWorker;

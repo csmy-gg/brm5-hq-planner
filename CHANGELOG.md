@@ -6,6 +6,10 @@ Version numbers describe the size of an update: **major.minor.patch**. The first
 
 ## [2.1.0] — 2026-12-21
 
+- Fixed research starts being offered with slightly too little stock.
+- Fixed cash edits with fractional resource balances.
+- Recovered from incomplete forecast replies.
+- Separated incoming payments from the amount still needed.
 - Added a next objective for research, cash and resource goals based on your recorded HQ and session plan.
 - Highlighted the most relevant bottlenecks, with shortcuts to review requirements and upcoming events.
 - Added expandable forecast explanations for estimated dates, planning assumptions and goals beyond the 160-visit window.

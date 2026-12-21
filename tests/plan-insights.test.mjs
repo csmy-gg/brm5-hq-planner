@@ -97,7 +97,7 @@ test('totals, reserve, payment order and partial collections use recorded cash o
 });
 test('missing stock follows eligibility tolerance and a projected gain needs a new snapshot',()=>{
  const s=ready();s.res[0]-=0.0000005;
- assert.equal(analyze(s).action,'ready');
+ assert.notEqual(analyze(s).action,'ready');
  s.res[0]=29.75;s.assign[0]=1;
  const a=analyze(s);assert.equal(a.action,'produce');assert.equal(find(a,'materials').missing[0].missing,0.25);
  const later=analyze(s,now+hour);assert.equal(later.action,'review-stock');

@@ -192,7 +192,7 @@ export function analyzePlan(s,data,view,now=Date.now(),tasks=tasksFor(s,data),id
   else add({kind:'arrival',level:'wait',...pay});
  }
  const missing=s.goal==='resource'?[{resource:s.goalResource,missing:s.target-s.res[s.goalResource],required:s.target,tolerance:0}]:
-  gaps.filter(x=>x.kind==='material').map(x=>({...x,required:task.res[x.resource],tolerance:EPS}));
+  gaps.filter(x=>x.kind==='material').map(x=>({...x,required:task.res[x.resource],tolerance:0}));
  if(missing.length)stockIssues(s,m,missing,now,f.rows,task,add);
  if(research&&!f.finished&&todo.length)futureIssues(s,todo,m,data.wiki,task,add);
  const payment=plan.payment;
