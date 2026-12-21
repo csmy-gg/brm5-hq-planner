@@ -49,9 +49,12 @@ const edit=async(p,x)=>{await p.fill('#stock-0',String(x));await p.press('#stock
 const cash=p=>p.evaluate(()=>transport.row.profile.cash);
 const device=p=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),account);
 const again=p=>p.evaluate(()=>window.dispatchEvent(new Event('online')));
+const overhaul=h.version(build).version==='2.0.0';
 await check('account-welcome',{upgrade:true},async p=>{
- await phase(p,'synced');await p.waitForSelector(welcome);
- assert.equal((await device(p)).profile.cash,42500);await p.click('[data-continue]');
+ await phase(p,'synced');
+ if(overhaul){await p.waitForSelector(welcome);await p.click('[data-continue]');}
+ else{await p.waitForSelector('#next-objective');assert.equal(await p.locator(welcome).count(),0);}
+ assert.equal((await device(p)).profile.cash,42500);
  assert.equal(await p.evaluate(()=>transport.writes),0);
 });
 for(const provider of ['google','discord'])await check('mock-'+provider,{signedOut:true,guest:true},async p=>{
@@ -106,6 +109,8 @@ await check('defer-until-recovery',{guest:true,upgrade:true},async p=>{
  await phase(p,'review');assert.equal(await p.locator(welcome).count(),0);
  await p.getByRole('button',{name:'Use account save',exact:true}).click();await p.waitForSelector('#recovery-dialog[open]');
  assert.equal(await p.locator(welcome).count(),0);
- await p.click('[data-recovery-no]');await p.waitForSelector(welcome);
+ await p.click('[data-recovery-no]');
+ if(overhaul)await p.waitForSelector(welcome);
+ else{await p.waitForSelector('#next-objective');assert.equal(await p.locator(welcome).count(),0);}
 });
 await b.close();h.close();results('accounts',checks,issues,{version:h.version(build+'-accounts'),mode:'injected transport only'});

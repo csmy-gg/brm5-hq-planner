@@ -26,14 +26,29 @@ export function goalIds(s,tasks){
 export function researchPowerUsed(s,tasks,now=Date.now()){
  return tasks.filter(t=>s.status[t.id]?.state==='active'&&!(s.status[t.id].end<=now)).reduce((sum,t)=>sum+t.power,0);
 }
-export function blocked(t,s,tasks,now=Date.now(),costsAlreadyPaid=false){
- const why=[]; if(s.status[t.id]?.state!=='todo')why.push('Already started or completed');
- if(t.deps.some(id=>s.status[id]?.state!=='done'))why.push('Complete prerequisites first');
+// One eligibility check for recorded actions, the board and plan explanations.
+export function researchBlockers(t,s,tasks,now=Date.now(),costsAlreadyPaid=false){
+ const why=[];
+ if(s.status[t.id]?.state!=='todo')why.push({kind:'started'});
+ if(t.deps.some(id=>s.status[id]?.state!=='done'))why.push({kind:'prerequisites'});
  const power=researchPowerUsed(s,tasks,now);
- if(power+t.power>s.power)why.push('Not enough free research power');
- if(!costsAlreadyPaid&&s.cash-t.cost<s.reserve)why.push('Cash would fall below your reserve');
- t.res.forEach((n,i)=>{if(!costsAlreadyPaid&&n>s.res[i]+1e-6)why.push(`Need ${Math.ceil(n-s.res[i])} more ${LABELS[i]}`);});
+ if(power+t.power>s.power)why.push({kind:'power',used:power,required:t.power});
+ if(!costsAlreadyPaid){
+  if(s.cash-t.cost<s.reserve)why.push({kind:'cash',missing:s.reserve-(s.cash-t.cost)});
+  t.res.forEach((n,i)=>{if(n>s.res[i]+1e-6)why.push({kind:'material',resource:i,missing:n-s.res[i]});});
+ }
  return why;
+}
+export function blocked(t,s,tasks,now=Date.now(),costsAlreadyPaid=false){
+ return researchBlockers(t,s,tasks,now,costsAlreadyPaid).map(issue=>{
+  switch(issue.kind){
+   case 'started':return 'Already started or completed';
+   case 'prerequisites':return 'Complete prerequisites first';
+   case 'power':return 'Not enough free research power';
+   case 'cash':return 'Cash would fall below your reserve';
+   case 'material':return `Need ${Math.ceil(issue.missing)} more ${LABELS[issue.resource]}`;
+  }
+ });
 }
 export function start(s,id,tasks,now=Date.now(),costsAlreadyPaid=false){
  const t=tasks.find(t=>t.id===id); if(!t)throw Error('Unknown research');const why=blocked(t,s,tasks,now,costsAlreadyPaid); if(why.length)throw Error(why.join('. '));
@@ -110,7 +125,7 @@ function simulateForecast(state,data,now,limit,policy,planner,tasks,m,ids,visit)
    for(const task of tasks)if(s.status[task.id]?.state==='active'&&s.status[task.id].end<=at){s.status[task.id]={state:'done'};row.completes.push(task.id);row.completionSteps.push({id:task.id,at});row.events.push({type:'research-complete',id:task.id,at});}
    row.before??={cash:s.cash,res:[...s.res]};
    if(achieved()){finished=true;finish=at;break;}
-   const rank=planner.ranks(s,at),eligible=needed().filter(task=>!blocked(task,s,tasks,at).length);
+   const rank=planner.ranks(s,at),eligible=needed().filter(task=>!researchBlockers(task,s,tasks,at).length);
    const batch=planner.select(eligible,s,Math.max(0,s.power-researchPowerUsed(s,tasks,at)),rank,policy);
    let started=false;
    for(const task of batch){if(blocked(task,s,tasks,at).length)continue;Object.assign(s,start(s,task.id,tasks,at));row.starts.push(task.id);row.researchSteps.push({id:task.id,at,end:s.status[task.id].end});row.events.push({type:'research-start',id:task.id,at});started=true;}
@@ -135,7 +150,8 @@ function simulateForecast(state,data,now,limit,policy,planner,tasks,m,ids,visit)
  const targetProgress=s.goal==='cash'?s.cash:s.goal==='resource'?s.res[s.goalResource]:progress;
  return {rows,finished,finish,metrics:m,policy,progress:targetProgress};
 }
-export function forecast(state,data,now=Date.now(),limit=160,visit=null){
+export const FORECAST_LIMIT=160;
+export function forecast(state,data,now=Date.now(),limit=FORECAST_LIMIT,visit=null){
  if(visit&& (visit.mode!=='extra'||visit.scheduled!==nextVisit(state)))throw Error('The scheduled session changed. Review the current session.');
  const m=metrics(state,data.wiki);
  if(state.setupComplete===false||nextVisit(state)==null)return {rows:[],finished:false,finish:null,metrics:m,needsSetup:true};
@@ -143,5 +159,5 @@ export function forecast(state,data,now=Date.now(),limit=160,visit=null){
  const policies=(state.goal==='cash'||state.goal==='resource')?['critical']:PLANNING_POLICIES;
  const results=policies.map(policy=>simulateForecast(state,data,now,limit,policy,planner,tasks,m,ids,visit));
  results.sort((a,b)=>Number(b.finished)-Number(a.finished)||(a.finished?a.finish-b.finish:(b.progress||0)-(a.progress||0))||a.rows.filter(row=>row.delivery).length-b.rows.filter(row=>row.delivery).length||a.rows.length-b.rows.length);
- return {...results[0],comparedPlans:results.length};
+ return {...results[0],comparedPlans:results.length,limit};
 }

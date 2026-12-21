@@ -4,6 +4,17 @@ Short release notes for BRM5 HQ Planner, newest first. The version shown in the 
 
 Version numbers describe the size of an update: **major.minor.patch**. The first number is a large app, code or UI overhaul; the second is a noticeable user-experience improvement; the third is a small fix or subtle change. Increasing a higher number resets the lower numbers to zero.
 
+## [2.1.0] — 2026-12-21
+
+- Added a next objective for research, cash and resource goals based on your recorded HQ and session plan.
+- Highlighted the most relevant bottlenecks, with shortcuts to review requirements and upcoming events.
+- Added expandable forecast explanations for estimated dates, planning assumptions and goals beyond the 160-visit window.
+- Fixed the session plan showing an old goal or a false completion while a new forecast was loading.
+- Added a local fallback for unreadable forecast results and a retry option if calculation fails.
+- Fixed manually added check-in items appearing as planned research starts after closing the check-in.
+- Improved the contrast of the target label in light mode.
+- Kept goal progress visible on narrow screens with enlarged text.
+
 ## [2.0.0] — 2026-12-20
 
 - Redesigned the session overview, balance editor and navigation for phones and larger screens.

@@ -1,3 +1,5 @@
+import {analyzePlan} from './plan-insights.js';
+import {createInsightUI} from './insight-ui.js';
 import {saveFeedback,showSaveFeedback} from './save-feedback.js';
 import {installBoardTools} from './board-tools.js';
 import {staffTable} from './staff-ui.js';
@@ -31,7 +33,7 @@ import {DATA,migrateResearchState} from './full-data.js';
 import {KEYS,LABELS,AREAS,clone,defaults,count,metrics,tasksFor,goalIds,blocked,start,dispatch,collect,forecast,nextVisit,projectStock,normalizeDeliveries,freeDeliverySlots,recordHistory,restoreHistory,pragueTimestamp,finishSession,researchPowerUsed} from './engine.js';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],money=n=>'$'+Math.round(n).toLocaleString('en-US'),num=n=>(Math.floor(n*10)/10).toLocaleString('en-US'),esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dateFormatters=new Map();
-const date=(t,short=false,seconds=false)=>t==null?'Set up your first visit':(()=>{const key=state.timezone+'|'+short+'|'+seconds;if(!dateFormatters.has(key))dateFormatters.set(key,new Intl.DateTimeFormat('en-GB',{timeZone:state.timezone,weekday:short?undefined:'short',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',second:seconds?'2-digit':undefined,timeZoneName:'short'}));return dateFormatters.get(key).format(new Date(t));})();
+const date=(t,short=false,seconds=false,year=false)=>t==null?'Set up your first visit':(()=>{const key=state.timezone+'|'+short+'|'+seconds+'|'+year;if(!dateFormatters.has(key))dateFormatters.set(key,new Intl.DateTimeFormat('en-GB',{timeZone:state.timezone,weekday:short?undefined:'short',year:year?'numeric':undefined,day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',second:seconds?'2-digit':undefined,timeZoneName:'short'}));return dateFormatters.get(key).format(new Date(t));})();
 $('#app-version').textContent='v'+__HQ_APP_VERSION__;
 installFeedback();
 let state=normalizeDeliveries(defaults(DATA.tasks),DATA.wiki),filter='all',full=false,toastTimer,storageOk=true;
@@ -68,12 +70,17 @@ const persistence=createPersistence({validate,empty:()=>defaults(DATA.tasks),onC
 try{state=persistence.load();}catch{storageOk=false;}
 function toast(message,error=false){if(error){$('#persistent-error span').textContent=message;$('#persistent-error').hidden=false;return;}$('#toast').textContent=message;$('#toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').hidden=true,6500);}
 const planStatus=document.createElement('p');planStatus.id='forecast-status';planStatus.className='muted';planStatus.setAttribute('role','status');document.querySelector('#today .section-heading').after(planStatus);
+const insights=createInsightUI({date,esc,navigate:goToAdvice});
+let lastPlanView;
 const forecastController=createForecastController({data:DATA,onChange:view=>{
  workspace?.onForecastChange(view);
- planStatus.textContent=view.pending?'':view.error?'Could not update the plan. Your recorded HQ is safe.':'';
- if(!view.pending&&!view.error){if(!editing())render();else document.documentElement.dataset.planDeferred='true';}
+ // A worker reply must never replace unrelated forms, draft edits or their focus.
+ if(lastPlanView?.key!==view.key||lastPlanView?.pending!==view.pending||
+    lastPlanView?.error!==view.error||lastPlanView?.result!==view.result)renderPlan(view);
 }});
-function requestForecast(visit=workspace?.forecastContext??null){return forecastController.request(state,Date.now(),persistence.user?.id||'guest',visit).catch(error=>{planStatus.textContent='Could not update the plan. '+error.message;return null;});}
+function requestForecast(visit=workspace?.forecastContext??null){
+ return forecastController.request(state,Date.now(),persistence.user?.id||'guest',visit).catch(()=>null);
+}
 async function currentForecast(visit=null){const revision=state.revision,result=await requestForecast(visit);if(!result||revision!==state.revision)throw Error('Your HQ changed while the plan was updating. Open the check-in again.');return result;}
 function describeAction(next,message){
  if(message?.startsWith('Restored the state before:')||message?.startsWith('Session:')||message?.startsWith('Session finished:'))return message;
@@ -111,7 +118,7 @@ function restoreTimers(drafts){for(const draft of drafts){const root=document.ge
 let lastTimerPower=null;
 let cachedBoard=null;
 function updateTimers(){
- requestForecast();if(document.documentElement.dataset.planDeferred==='true'&&!editing()){delete document.documentElement.dataset.planDeferred;render();return;}
+ if(!forecastController.view().error)requestForecast();
  updateVisitCountdowns();const now=Date.now(),tasks=tasksFor(state,DATA),power=researchPowerUsed(state,tasks,now);
  const free=$('[data-power-free]'),detail=$('[data-power-detail]');
  if(free)free.innerHTML=`${Math.max(0,state.power-power)} <small>/ ${state.power} free</small>`;
@@ -130,9 +137,10 @@ function updateTimers(){
 }
 function render(){
  const drafts=captureDrafts(),timerDrafts=captureTimers();requestForecast();
- const tasks=tasksFor(state,DATA),now=Date.now(),m=metrics(state,DATA.wiki),view=forecastController.view(),f=view.identity===(persistence.user?.id||'guest')&&view.result?view.result:{rows:[],finished:false,finish:null,metrics:m,needsSetup:state.setupComplete===false||nextVisit(state)===null},row=f.rows[0],nxt=nextVisit(state,now),ids=goalIds(state,tasks);
+ const tasks=tasksFor(state,DATA),now=Date.now(),m=metrics(state,DATA.wiki),nxt=nextVisit(state),ids=goalIds(state,tasks);
+ const needsSetup=!state.setupComplete||nxt===null;
  $('#today-date').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:state.timezone,day:'numeric',month:'long',year:'numeric'}).format(new Date(now));accountUI?.render();$('#timezone-label').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:state.timezone,timeZoneName:'short'}).formatToParts(now).find(part=>part.type==='timeZoneName')?.value||state.timezone;$('#timezone-label').title=state.timezone;$('#undo').disabled=!state.history?.length;
- $('#next-time').textContent=date(nxt);$('#next-visit-countdown').dataset.visitTime=nxt??'';$('#hero-detail').textContent=row?.starts.length?`${row.starts.length} research ${row.starts.length===1?'start':'starts'} planned within ${state.visitMinutes??5} minutes, plus your HQ check-in.`:f.finished&&!f.rows.length?'Your selected goal is already complete. Choose another goal to keep planning.':'A collection, recovery and production check-in. Research starts when stock and cash allow.';
+ $('#next-time').textContent=date(nxt);$('#next-visit-countdown').dataset.visitTime=nxt??'';
  const lastSession=state.session.completed.at(-1);
  $('#session-status').textContent=nxt<=now?'Due · waiting for you to finish':'Scheduled · completion required';
  $('#finish-session').dataset.finishSession=nxt;
@@ -143,20 +151,14 @@ function render(){
  const progress=goalProgress(state,tasks),goalName=state.goal==='all'?'All research':state.goal==='cash'?'Cash target':state.goal==='resource'?LABELS[state.goalResource]+' target':tasks.find(t=>String(t.id)===state.goal)?.name||'Research goal';
  $('#goal-progress').innerHTML='<div class="goal-heading"><div><span class="eyebrow">YOUR GOAL</span><h3>'+esc(goalName)+'</h3></div><strong>'+Math.round(progress.percent)+'%</strong></div><progress max="100" value="'+progress.percent+'" aria-label="'+esc(goalName)+' progress"></progress>'+(progress.kind==='research'?'<p>'+progress.done+' / '+progress.total+' completed · '+progress.active+' active · '+progress.todo+' not started</p><div class="goal-shortages"><div><span class="muted">Cash shortfall now</span><strong>'+money(progress.cashShortfall)+'</strong></div><div><span class="muted">Resource shortfalls now</span><div>'+resourceMarkup(progress.resourceShortfalls)+'</div></div></div><details><summary>Remaining purchase totals</summary><p>'+money(progress.cash)+' · '+resourceMarkup(progress.resources)+'</p><p class="hint">Unstarted research only. Shared prerequisites count once; active research has already been paid for.</p></details>':'<p>'+num(progress.current)+' / '+num(progress.target)+' · '+num(progress.shortfall)+' still needed</p>')+'<p class="hint">Current-balance estimate'+(progress.kind==='research'?' · protects your cash reserve':'')+'. Pending delivery income: '+money(progress.pendingIncome)+' (available only after collection). Forecast dates are estimates.</p>';
  const remaining=tasks.filter(t=>ids.has(t.id)&&state.status[t.id].state==='todo');$('#goal-needs').textContent=state.goal==='cash'?`Need ${money(Math.max(0,state.target-state.cash))} more cash.`:state.goal==='resource'?`Need ${num(Math.max(0,state.target-state.res[state.goalResource]))} more ${LABELS[state.goalResource]}.`:`Remaining research costs: ${money(remaining.reduce((n,t)=>n+t.cost,0))} · ${resourceText(KEYS.map((_,i)=>remaining.reduce((n,t)=>n+t.res[i],0)))}`;
- const conditional=f.rows.some(r=>r.delivery?.recovery);
- $('#eta').textContent=view.pending?'Updating plan…':view.error?'Estimate unavailable':f.finished?(f.rows.length?`${conditional?'With fuel replacement ·':'Estimated'} ${date(f.finish,true)}`:'Goal reached ✓'):'No finish within 160 visits';
+
  const done=tasks.filter(t=>state.status[t.id].state==='done').length,active=tasks.filter(t=>state.status[t.id].state==='active'),power=researchPowerUsed(state,tasks,now),used=state.res.reduce((a,b)=>a+b,0);
  const completion=$('#all-research-complete');
  completion.hidden=!tasks.length||done!==tasks.length;
- const finishedCatalogue=!completion.hidden&&state.goal==='all';
- $('#eta').hidden=finishedCatalogue;
- $('#estimate-caption').textContent=finishedCatalogue?'You can still manage deliveries or choose a cash or stockpile goal.':'Estimated plan · includes visit time, reserve and uptime';
+
  if(!completion.hidden)completion.querySelector('span').textContent=done+' / '+tasks.length;
  $('#stats').innerHTML=`<div class="stat"><span>RESEARCH COMPLETED</span><strong>${done} <small>/ ${tasks.length}</small></strong><div class="progress"><i style="width:${done/tasks.length*100}%"></i></div></div><div class="stat cash-stat"><span>AVAILABLE CASH</span><strong>${money(state.cash)}</strong><div class="cash-balance-footer"><small>${money(state.reserve)} protected reserve</small><button id="edit-cash" type="button" class="small-button" aria-expanded="false" aria-controls="cash-editor">Edit cash</button></div><form id="cash-editor" hidden><label for="current-cash">Current cash (USD)</label><input id="current-cash" type="number" min="0" step="0.01" required value="${state.cash}"><div class="cash-actions"><button class="small-button" type="submit">Save cash</button><button class="small-button" type="button" id="cancel-cash">Cancel</button></div><small>Enter your actual balance after purchases.</small></form></div><div class="stat"><span>RESEARCH POWER</span><strong data-power-free>${Math.max(0,state.power-power)} <small>/ ${state.power} free</small></strong><small data-power-detail>${active.filter(t=>state.status[t.id].end>now).length} running · ${power} in use${active.some(t=>state.status[t.id].end<=now)?' · completion to confirm':''}</small></div><div class="stat"><span>STORAGE USED</span><strong>${num(used)} <small>/ ${m.capacity}</small></strong><small>${num(Math.max(0,m.capacity-used))} space available</small></div>`;
- const starts=row?.starts.map(id=>tasks.find(x=>x.id===id))||[],assign=row?.assign||state.assign;
- $('#checklist').innerHTML=`<li><strong>Recover your staff</strong><p>Send injured staff to Infirmary; return recovered staff to their departments. Update unavailable counts.</p></li><li><strong>Collect and check stock</strong><p>${row?.collected?`Collect ${money(row.collected)} from deliveries. `:''}Confirm completed research and enter actual balances after any raids.</p></li><li><strong>${starts.length?'Start research':'Hold for the next research window'}</strong><p>${starts.length?`${starts.length} starts · ${money(starts.reduce((n,t)=>n+t.cost,0))}. Follow the research order in your check-in, including short follow-ups.`:row?.delivery?.recovery?'Choose a way to cover the cash shortage before your next visit.':'Let resources and cash build. Check the research board for the exact blockers.'}</p></li><li><strong>Dispatch & assign Operations</strong><p>${plannedDelivery(row)?(row.delivery?.recovery?'Optional sale · ':'Send ')+plannedDeliveryText(row,money)+'. ':'No delivery suggested. '}Assign CM / PM / Fuel / E: <b>${assign.join(' / ')}</b>.</p></li>`;
- const notices=[];if(used>m.capacity)notices.push('Recorded stock exceeds calculated storage. Check staff or use the storage override.');if(power>state.power)notices.push('Recorded active research exceeds your current power. Correct completed research or power.');if(state.cash<state.reserve)notices.push('Cash is below your replacement reserve. Prioritize a delivery before new research.');if(AREAS.some(area=>(state.unavailable[area]||0)>0))notices.push('Some staff are unavailable. Production and capacity estimates have been reduced.');const storageNotice=view.current&&row?.delivery?.recovery?replenishmentText(row.delivery):storageWarning(row,used,m.capacity,now,time=>date(time,false,true));if(storageNotice)notices.push(storageNotice);if(state.goal==='resource'&&state.target>m.capacity)notices.push('Your stockpile target exceeds total storage. Increase Logistics capacity or lower the target.');
- $('#attention').innerHTML=(notices.length?notices.map(n=>`<div class="attention-item">${esc(n)}</div>`).join(''):'<div class="attention-item good">No urgent balance issues in your recorded HQ.</div>')+`<p class="hint">Raid chance ${state.raid===null?'not entered':state.raid+'%'} · defense win chance ${state.win===null?'not entered':state.win+'%'}. Losses and deaths vary; ${state.uptime}% uptime and ${money(state.reserve)} reserve are your planning buffers.</p>`;
+
  const activeMarkup=active.map(t=>researchTimerMarkup(t,now)).join('');
  $('#active-research').innerHTML=activeMarkup;
  $('#research-in-progress').innerHTML=activeMarkup||'<p class="hint">No active research. Choose an item to record its start.</p>';
@@ -176,25 +178,94 @@ function render(){
  $('#allocation-fields').innerHTML=LABELS.map((n,i)=>`<label>${n}<input id="assign-${i}" type="number" inputmode="numeric" min="0" max="1000" required step="1" value="${state.assign[i]}"></label>`).join('');
  renderResearch(tasks);
  setupResearch.sync();
- $('#timeline').innerHTML=f.rows.slice(0,full?160:8).map((r,i)=>`<article class="session-row ${i===0?'current-session-row':''}"><div class="session-date"><strong>${date(r.scheduledTime,true)}</strong><small>${i===0?'Current session · confirm to advance':'Upcoming visit '+i}</small><span class="visit-countdown" ${i===0?'data-current-session':''} data-visit-time="${r.scheduledTime}"></span></div><div class="session-content"><h3>${r.starts.length?r.starts.length===1?esc(tasks.find(x=>x.id===r.starts[0]).name):r.starts.length+' research starts in order':'Routine HQ check-in'}</h3><p>${r.completes.length?`Finish or confirm ${r.completes.length} research during this visit. `:''}${r.collected?`Collect ${money(r.collected)}. `:''}${plannedDelivery(r)?(r.delivery?.recovery?'Optional sale · ':'Send ')+plannedDeliveryText(r,money)+'. ':''}</p>${r.researchSteps?.length?`<details class="forecast-steps"><summary>Research order &amp; follow-ups · ${r.visitMinutes} minute visit</summary><ol>${r.researchSteps.map(step=>`<li><strong>${esc(tasks.find(t=>t.id===step.id).name)}</strong><span>${plannedStartText(step,r.time)}</span></li>`).join('')}</ol></details>`:''}${r.scheduleWarnings?.length?'<p class="hint">'+r.scheduleWarnings.map(esc).join(' ')+'</p>':''}${r.delivery?.replenishment||r.delivery?.recovery?'<p class="hint">'+replenishmentText(r.delivery)+'</p>':''}<p>Operations CM / PM / Fuel / E: <b>${r.assign.join(' / ')}</b></p>${r.productionBuffer?.extra?'<p class="hint">'+productionBufferText(r.productionBuffer)+'</p>':''}<span class="tag">Projected after actions: ${money(r.after.cash)} · ${resourceText(r.after.res)}</span>${i===0?`<div class="session-finish-inline"><button type="button" class="small-button" data-finish-session="${nxt}">Mark session finished</button></div>`:''}</div></article>`).join('')+(f.rows.length>8&&!full?`<p class="hint">Showing 8 of ${f.rows.length} forecast visits. Use “Show full forecast” for the entire plan.</p>`:'')+(!f.finished?'<p class="notice">This goal does not finish in the forecast window. Check staffing, delivery capacity, power, reserve and storage. The planner compares several schedules and shows the best it finds. Completion is an estimate; raids and HQ changes can affect it.</p>':'');
- if(!f.rows.length)$('#timeline').innerHTML=`<article class="session-row current-session-row"><div class="session-date"><strong>${date(nxt,true)}</strong><small>Current session</small><span class="visit-countdown" data-current-session data-visit-time="${nxt}"></span></div><div class="session-content"><h3>Goal reached — finish your HQ check-in</h3><p>Confirm this session after recording what you did.</p><button type="button" class="small-button" data-finish-session="${nxt}">Mark session finished</button></div></article>`;
- $('#show-all').textContent=full?'Show next 8 visits':'Show full forecast';
+
  $('#history-list').innerHTML=(state.history||[]).slice().reverse().map(entry=>`<article class="history-entry"><div><strong>${esc(entry.label)}</strong><small>${date(entry.at)}</small></div><button type="button" class="small-button" data-restore-history="${esc(entry.id)}">Restore before this</button></article>`).join('')||'<p class="hint">Your next saved change will appear here.</p>';
- if(f.needsSetup){
-  $('#hero-detail').textContent='Start with your real HQ balances, staff and completed research. Then choose your first visit.';
-  $('#eta').textContent='Finish setup to see your plan';$('#session-status').textContent='Setup needed';
-  $('#checklist').innerHTML='<li><strong>Set up your HQ</strong><p>Follow the five steps in the setup guide. Nothing is prefilled as researched.</p><a href="#guide" class="button secondary">Open setup guide</a></li>';
-  $('#timeline').innerHTML='<p class="notice">Finish the setup guide to generate your first session plan.</p>';
- }
- $$('[data-finish-session]').forEach(b=>b.disabled=Boolean(f.needsSetup));
+ if(needsSetup)$('#session-status').textContent='Setup needed';
+ $$('[data-finish-session]').forEach(b=>b.disabled=needsSetup);
  $('#guide').dataset.setupComplete=String(state.setupComplete);
- $('#start-setup').hidden=!f.needsSetup;
- $('#finish-session-top').hidden=Boolean(f.needsSetup);
- $('#today').classList.toggle('needs-setup',Boolean(f.needsSetup));
+ $('#start-setup').hidden=!needsSetup;
+ $('#finish-session-top').hidden=needsSetup;
+ $('#today').classList.toggle('needs-setup',needsSetup);
  $('#setup-progress').textContent=state.setupComplete?'Setup complete. You can change your HQ details at any time.':'Your HQ starts empty. Save your details below, then finish setup.';
  $('#finish-setup').textContent=state.setupComplete?'Update setup & rebuild plan':'Finish setup & create my plan';
+ restoreDrafts(drafts);restoreTimers(timerDrafts);plannerUI?.sync();
+ renderPlan(forecastController.view(),tasks,ids);
+ syncFeedback();
+}
+
+function goToAdvice(target,id,trigger){
+ if(target==='retry'){requestForecast(null);return;}
+ if(target==='plan'){
+  location.hash='#plan';
+  document.documentElement.dataset.easyTarget='plan';
+ }
+ if(target==='schedule'||target==='planning'){plannerUI.open(target==='schedule'?2:3,trigger);return;}
+ if(target==='staff'||target==='deliveryStaff'){
+  if(document.documentElement.dataset.uiMode==='easy'){
+   const area=target==='deliveryStaff'?'Delivery':'Operations';
+   $('#department-list [data-department="'+area+'"]').click();
+  }
+  target='staff';
+ }
+ if(target==='research'&&id!=null){
+  // A temporary reveal keeps saved filters, cost picks and timer edits intact.
+  if(!$('[data-research-card="'+id+'"]'))renderResearch(tasksFor(state,DATA),id);
+  inspectResearch(id);
+  return;
+ }
+ const selector={balances:'#inventory',delivery:'#sale',staff:'#staff-form',ops:'#allocation',plan:'#plan .easy-details',research:'#research'}[target];
+ const node=selector&&$(selector);
+ if(!node)return;
+ for(let el=node;el;el=el.parentElement)if(el.matches('details'))el.open=true;
+ node.tabIndex=-1;
+ node.focus({preventScroll:true});
+ node.scrollIntoView({block:'start',behavior:'instant'});
+}
+
+function renderPlan(view,tasks=tasksFor(state,DATA),ids=goalIds(state,tasks)){
+ lastPlanView=view;
+ const now=Date.now(),nxt=nextVisit(state),m=metrics(state,DATA.wiki);
+ const identity=persistence.user?.id||'guest';
+ if(view.identity!==identity||view.visit)view={current:false,pending:true,result:null};
+ const f=view.current&&view.result?view.result:{rows:[],finished:false};
+ const row=f.rows[0],used=state.res.reduce((a,b)=>a+b,0),power=researchPowerUsed(state,tasks,now);
+ const plan=analyzePlan(state,DATA,view,now,tasks,ids);
+ const {title,caption}=insights.render(state,plan,identity,!$('#all-research-complete').hidden&&state.goal==='all');
+ const research=state.goal!=='cash'&&state.goal!=='resource';
+ const has=(...kinds)=>plan.issues.some(issue=>kinds.includes(issue.kind));
+ const hero=$('#hero-detail');
+ hero.textContent=plan.action==='complete'?'Your goal is complete. You can still check in and record HQ changes.':
+  row?.starts.length?row.starts.length+' research '+(row.starts.length===1?'start':'starts')+' planned within '+state.visitMinutes+' minutes, plus your HQ check-in.':
+  'Review your balances, deliveries and assignments at check-in.';
+ const starts=row?.starts.map(id=>tasks.find(x=>x.id===id))||[],assign=row?.assign||state.assign;
+ const checklist=$('#checklist');
+ const researchStep=starts.length?
+  '<li><strong>Start research</strong><p>'+starts.length+(starts.length===1?' start':' starts')+' · '+money(starts.reduce((n,t)=>n+t.cost,0))+'. Follow the order in your check-in, including short follow-ups.</p></li>':'';
+ const dispatchStep=plannedDelivery(row)?(row.delivery?.recovery?'Optional sale · ':'Planned delivery · ')+plannedDeliveryText(row,money)+'. ':'No delivery suggested. ';
+ checklist.innerHTML='<li><strong>Recover your staff</strong><p>Send injured staff to Infirmary. Return recovered staff to their departments and update unavailable counts.</p></li>'+
+  '<li><strong>Collect and check stock</strong><p>'+(row?.collected?'Planned collection · '+money(row.collected)+'. ':'')+'Confirm completed research and enter actual balances after any raids.</p></li>'+
+  researchStep+'<li><strong>Dispatch &amp; assign Operations</strong><p>'+dispatchStep+'Suggested CM / PM / Fuel / E · <b>'+assign.join(' / ')+'</b>.</p></li>';
+ const notices=[];
+ if(used>m.capacity&&!has('storage'))notices.push('Recorded stock exceeds calculated storage. Check staff or use the storage override.');
+ if(power>state.power&&!has('power','busy'))notices.push('Recorded active research exceeds your current power. Correct completed research or power.');
+ if(research&&state.cash<state.reserve&&plan.action!=='complete'&&!has('cash','reserve','arrival','collect'))notices.push('Cash is below your protected reserve. Check your balance before new research.');
+ if(AREAS.some(area=>(state.unavailable[area]||0)>0))notices.push('Some staff are unavailable. Production and capacity estimates have been reduced.');
+ const storageNotice=row?.delivery?.recovery?replenishmentText(row.delivery):storageWarning(row,used,m.capacity,now,time=>date(time,false,true));
+ if(storageNotice&&!has('storage','fill')&&plan.action!=='dispatch'&&plan.action!=='complete'&&view.current)notices.push(storageNotice);
+ $('#attention').innerHTML=(notices.length?notices.map(n=>`<div class="attention-item">${esc(n)}</div>`).join(''):'<div class="attention-item good">No other urgent balance issues in your recorded HQ.</div>')+`<p class="hint">Raid chance ${state.raid===null?'not entered':state.raid+'%'} · defense win chance ${state.win===null?'not entered':state.win+'%'}. Losses and deaths vary; ${state.uptime}% uptime and ${money(state.reserve)} reserve are your planning buffers.</p>`;
+ $('#timeline').innerHTML=f.rows.slice(0,full?160:8).map((r,i)=>`<article class="session-row ${i===0?'current-session-row':''}"><div class="session-date"><strong>${date(r.scheduledTime,true)}</strong><small>${i===0?'Current session · confirm to advance':'Upcoming visit '+i}</small><span class="visit-countdown" ${i===0?'data-current-session':''} data-visit-time="${r.scheduledTime}"></span></div><div class="session-content"><h3>${r.starts.length?r.starts.length===1?esc(tasks.find(x=>x.id===r.starts[0]).name):r.starts.length+' research starts in order':'Routine HQ check-in'}</h3><p>${r.completes.length?`Finish or confirm ${r.completes.length} research during this visit. `:''}${r.collected?`Collect ${money(r.collected)}. `:''}${plannedDelivery(r)?(r.delivery?.recovery?'Optional sale · ':'Send ')+plannedDeliveryText(r,money)+'. ':''}</p>${r.researchSteps?.length?`<details class="forecast-steps"><summary>Research order &amp; follow-ups · ${r.visitMinutes} minute visit</summary><ol>${r.researchSteps.map(step=>`<li><strong>${esc(tasks.find(t=>t.id===step.id).name)}</strong><span>${plannedStartText(step,r.time)}</span></li>`).join('')}</ol></details>`:''}${r.scheduleWarnings?.length?'<p class="hint">'+r.scheduleWarnings.map(esc).join(' ')+'</p>':''}${r.delivery?.replenishment||r.delivery?.recovery?'<p class="hint">'+replenishmentText(r.delivery)+'</p>':''}<p>Operations CM / PM / Fuel / E: <b>${r.assign.join(' / ')}</b></p>${r.productionBuffer?.extra?'<p class="hint">'+productionBufferText(r.productionBuffer)+'</p>':''}<span class="tag">Projected after actions: ${money(r.after.cash)} · ${resourceText(r.after.res)}</span>${i===0?`<div class="session-finish-inline"><button type="button" class="small-button" data-finish-session="${nxt}">Mark session finished</button></div>`:''}</div></article>`).join('')+(f.rows.length>8&&!full?`<p class="hint">Showing 8 of ${f.rows.length} forecast visits. Use “Show full forecast” for the entire plan.</p>`:'');
+ if(!f.finished&&plan.action!=='complete')$('#timeline').insertAdjacentHTML('beforeend','<p class="notice">'+esc(title)+' '+esc(caption)+'</p>');
+ if(plan.action==='complete')$('#timeline').innerHTML=`<article class="session-row current-session-row"><div class="session-date"><strong>${date(nxt,true)}</strong><small>Current session</small><span class="visit-countdown" data-current-session data-visit-time="${nxt}"></span></div><div class="session-content"><h3>Goal reached — finish your HQ check-in</h3><p>Confirm this session after recording what you did.</p><button type="button" class="small-button" data-finish-session="${nxt}">Mark session finished</button></div></article>`;
+ $('#show-all').textContent=full?'Show next 8 visits':'Show full forecast';
+ if(plan.action==='setup'){
+  $('#hero-detail').textContent='Start with your real HQ balances, staff and completed research. Then choose your first visit.';
+  $('#checklist').innerHTML='<li><strong>Set up your HQ</strong><p>Follow the five steps in the setup guide. Nothing is prefilled as researched.</p><a href="#guide" class="button secondary">Open setup guide</a></li>';
+  $('#timeline').innerHTML='<p class="notice">Finish the setup guide to generate your first session plan.</p>';
+ }else if(!view.current&&plan.action!=='complete'){
+  checklist.innerHTML='<li>'+esc(title)+'</li>';
+ }
  updateVisitCountdowns();
- restoreDrafts(drafts);restoreTimers(timerDrafts);plannerUI?.sync();dailyUI?.sync();syncFeedback();
+ dailyUI?.sync(plan,view);
 }
 function deliveryCard(ship,now){const minutes=Math.max(0,Math.ceil((ship.end-now)/60000));return `<div class="shipment" data-delivery-id="${ship.id}"><div class="delivery-heading"><strong>${resourceMarkup(KEYS.map((_,i)=>i===ship.resource?ship.quantity:0))}</strong><span class="badge ${ship.end<=now?'':'active'}">${ship.end<=now?'READY TO COLLECT':'IN TRANSIT'}</span></div><p class="hint">${ship.staffIds.length} delivery staff assigned</p><p class="delivery-payout">Payout: <b>${money(ship.value)}</b></p><p class="muted" data-timer-end="${ship.end}" data-timer-kind="delivery">${ship.end<=now?'Arrived '+date(ship.end,true):`Due ${date(ship.end,true)} · ${Math.floor(minutes/60)}h ${String(minutes%60).padStart(2,'0')}m remaining`}</p><button type="button" data-collect class="small-button" ${ship.end>now?'disabled':''}>Record payment collected</button><button type="button" data-edit-delivery-time class="small-button" aria-expanded="false">Edit remaining time</button><fieldset class="delivery-timer-editor" hidden><legend>Time remaining from now</legend><div class="timer-fields"><label>Hours<input type="number" data-timer-hours min="0" max="8760" step="1" required value="${Math.floor(minutes/60)}"></label><label>Minutes<input type="number" data-timer-minutes min="0" max="59" step="1" required value="${minutes%60}"></label></div><div class="cash-actions"><button type="button" data-save-delivery-time class="small-button">Save time</button><button type="button" data-cancel-delivery-time class="small-button">Cancel</button></div><p class="hint">Set 0 hours and 0 minutes if it has arrived, then record payment collected.</p></fieldset></div>`;}
 function researchTimerMarkup(t,now=Date.now(),heading=true){
@@ -216,9 +287,9 @@ function renderResearchStartDetails(){
  $('#record-research-start').disabled=why.length>0;
 }
 function researchDuration(t){return durationLabel(t.hours);}
-function renderResearch(tasks){
+function renderResearch(tasks,revealId=null){
  const layout=researchView.layout, used=researchPowerUsed(state,tasks);
- const signature=JSON.stringify([layout,used,filter,$('#research-sort').value,$('#search').value,$('#research-source').value]);
+ const signature=JSON.stringify([layout,used,filter,revealId,$('#research-sort').value,$('#search').value,$('#research-source').value]);
  if(cachedBoard?.state===state&&cachedBoard.signature===signature)return;
  const list=$('#research-list');
  const focused=document.activeElement?.closest('[data-research-card]');
@@ -230,6 +301,8 @@ function renderResearch(tasks){
  const timerDrafts=captureTimers();
  const query=$('#search').value.trim().toLowerCase(),category=$('#research-source').value;
  const visible=orderResearch(visibleResearch(tasks,state,{filter,branch:category,search:query}),$('#research-sort').value);
+ const reveal=revealId!=null&&!visible.some(t=>t.id===revealId)?tasks.find(t=>t.id===revealId):null;
+ if(reveal)visible.unshift(reveal);
  const expanded=previousResearchLayout==='compact'&&researchView.layout==='compact'?new Set([...document.querySelectorAll('.research-extra[open]')].map(el=>el.closest('[data-research-card]').dataset.researchCard)):new Set();previousResearchLayout=researchView.layout;
  const template=document.createElement('template');
  const cards=visible.map(t=>{
@@ -242,6 +315,14 @@ function renderResearch(tasks){
  });
  if(cards.length)list.replaceChildren(...cards);
  else list.innerHTML='<div class="panel research-empty"><h3>No matching research</h3><p>Try another filter, or update your recorded stock and prerequisites.</p><button type="button" class="ghost" data-clear-research>Clear filters</button> <a href="#stock">Update balances</a></div>';
+ $('#temporary-research')?.remove();
+ if(reveal){
+  const note=document.createElement('p');note.id='temporary-research';note.className='notice';
+  note.textContent=reveal.name+' is shown outside your filters. ';
+  const close=document.createElement('button');close.type='button';close.className='small-button';close.textContent='Return to results';
+  close.onclick=()=>{renderResearch(tasksFor(state,DATA));$('#open-filters').focus();};
+  note.append(close);list.before(note);
+ }
  document.querySelectorAll('[data-filter]').forEach(button=>{button.classList.toggle('selected',button.dataset.filter===filter);button.setAttribute('aria-pressed',String(button.dataset.filter===filter));});
  costReview.sync();
  if(focusKey){
@@ -251,7 +332,7 @@ function renderResearch(tasks){
    else if(replacement?.isConnected){replacement.tabIndex=-1;replacement.focus({preventScroll:true})}
    else $('#open-search').focus();
  }
- syncBoardTools({filter,visible:visible.length,total:tasks.length});restoreTimers(timerDrafts);
+ syncBoardTools({filter,visible:visible.length-Number(!!reveal),total:tasks.length});restoreTimers(timerDrafts);
 }
 const workspace=createSessionWorkspace({getState:()=>state,commit,data:DATA,date,money,getForecast:currentForecast});
 const setupResearch=createSetupResearch({getState:()=>state,commit,data:DATA});

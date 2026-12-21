@@ -39,7 +39,7 @@ export async function server(){
    if(req.headers.host!==new URL(origin).host||req.method!=='GET')throw Error();
    const name=new URL(req.url,origin).pathname;
    const rel=name==='/'||name==='/auth/callback'?'index.html':name.slice(1);
-   const options=rel.startsWith('assets/')?[selected,'v151']:[selected];
+   const options=rel.startsWith('assets/')?[selected,process.env.QA_FROM==='v200'?'v200':'v151']:[selected];
    const root=options.map(files).find(d=>fs.existsSync(path.join(d,rel)));
    const file=fs.realpathSync(path.join(root,rel));
    if(!file.startsWith(root+path.sep))throw Error();

@@ -107,9 +107,60 @@ html{scroll-padding-top:12px;scroll-behavior:auto}
 #account{padding:1rem;margin-bottom:1.25rem}
 #account .account-actions:has([data-sign-in]:disabled):not(:has(button:not([disabled]):not([hidden]))){display:none}
 #today>.section-heading{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
-#forecast-status{margin:0}
-#forecast-status:not(:empty){padding:0 0 .6rem;font-size:.875rem}
-#forecast-status:not(:empty):has(+.hero){color:var(--muted)}
+#forecast-status{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* The next step and its constraints share the existing session panel. */
+#today .hero{container:overview / inline-size}
+#today .hero #target-wrap #goal-resource{grid-column:1/-1;width:100%}
+#today .hero #target-wrap label{color:var(--ink);font-weight:600;letter-spacing:0}
+#goal-progress .goal-heading{flex-wrap:wrap;gap:.45rem 1rem}
+#goal-progress .goal-heading>div{flex:1 1 12rem;overflow-wrap:anywhere}
+#goal-progress .goal-heading>strong{flex:0 0 auto}
+#today .hero #estimate-caption:not([hidden]){display:block}
+#today .hero #next-objective,#today .hero #forecast-breakdown{scroll-margin-top:var(--bar-height)}
+#today .hero #next-objective .constraint-list li{line-height:1.35}
+#today .hero :is(#next-objective,#forecast-breakdown,#forecast-toggle,#estimate-caption)[hidden]{display:none}
+#today .hero #forecast-breakdown,#today .hero #next-objective{
+ grid-column:1/-1;color:var(--ink);background:var(--surface);
+ padding:1.15rem 1.45rem;border-top:1px solid var(--line);overflow-wrap:anywhere;margin:0
+}
+#today .hero .insight-link{
+ display:inline-flex;align-items:center;justify-content:flex-start;align-self:start;gap:.45rem;
+ max-width:100%;min-height:40px;padding:.45rem 0;border:0;border-radius:3px;
+ color:var(--accent);background:none;font-size:.9rem;text-align:left;white-space:normal
+}
+#today .hero .insight-link:hover{text-decoration:underline;text-underline-offset:.2em}
+#today .hero .insight-link .symbol{width:1rem;height:1rem}
+#today .hero #forecast-toggle{margin:-.2rem 0 -.5rem}
+#forecast-toggle::after{content:"";width:.47rem;height:.47rem;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);margin:0 .25rem}
+#forecast-toggle[aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
+#today .hero #forecast-breakdown{background:var(--wash);padding-bottom:.55rem}
+#forecast-breakdown dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:1rem 2rem;margin:0 0 .4rem}
+#forecast-breakdown dt{font-weight:700;font-size:.95rem}
+#forecast-breakdown dd,#next-objective p{margin:.25rem 0 0;color:var(--muted);font-size:.92rem;line-height:1.5;max-width:70ch;text-wrap:pretty}
+#next-objective{display:grid;gap:1rem 2rem;align-items:start}
+#next-objective[data-action=pending]{min-height:10.75rem}
+.objective-main{display:flex;align-items:center;justify-content:space-between;gap:.75rem 1.5rem;flex-wrap:wrap}
+.objective-copy{flex:1 1 24rem}
+#next-objective h3{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;font-size:.95rem;margin:0;letter-spacing:0;color:var(--accent)}
+#next-objective h3 span,.issue-when{font-size:.82rem;font-weight:600;letter-spacing:0;color:var(--muted)}
+#next-objective h3 span::before,.issue-when::before{content:"·";padding-right:.45rem}
+.objective-title{display:block;font:750 1.2rem/1.35 Manrope,sans-serif;letter-spacing:-.02em;margin-top:.35rem;text-wrap:balance}
+#today .hero .objective-main>.insight-link{align-self:center;border:1px solid var(--line);border-radius:5px;padding:.6rem .85rem;min-height:44px;background:var(--wash)}
+#next-objective:has(.constraint-list){grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr)}
+#next-objective:has(.constraint-list) .objective-main{display:grid;justify-content:stretch;justify-items:start}
+.constraint-list{list-style:none;padding:0;margin:0}
+.constraint-list li+li{border-top:1px solid var(--line);margin-top:.65rem;padding-top:.7rem}
+.constraint-list li>div{display:flex;align-items:baseline;gap:0 .45rem;flex-wrap:wrap}
+.constraint-list strong{font-size:.96rem}
+#today .hero .constraint-list .insight-link{margin:0 0 -.35rem}
+@container overview (max-width:46rem){
+ #today .hero #forecast-breakdown,#today .hero #next-objective{padding:1rem}
+ #next-objective[data-action=pending]{min-height:17rem}
+ #next-objective:has(.constraint-list){grid-template-columns:1fr}
+ .constraint-list{border-top:1px solid var(--line);padding-top:.85rem}
+ #today .hero .insight-link{min-height:44px}
+}
+@media(forced-colors:active){#today .hero .insight-link{border:1px solid ButtonText}}
 :root[data-ui-mode] #today .hero{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);margin:0 0 1rem;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--ink);box-shadow:none}
 :root[data-ui-mode] .hero .hero-copy{container:session / inline-size;isolation:isolate;position:relative;background:var(--canvas);color:#f6faf8;padding:1.65rem;overflow:hidden}
 /* Keep the runway prominent and soften the linework behind session copy. */

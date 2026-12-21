@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {server,pw,environment,fixture,seed,ready,raw,shot,engine,build,results,now,key,seen,uiKey,out,watch} from './review-host.mjs';
 const h=await server(),checks=[],issues=[];
-const previous=h.version('v151'),current=h.version(build);
-assert.equal(previous.version,'1.5.1');assert.equal(current.version,'2.0.0');assert.notEqual(previous.id,current.id);
+const minor=process.env.QA_FROM==='v200',from=minor?'v200':'v151';
+const previous=h.version(from),current=h.version(build);
+assert.equal(previous.version,minor?'2.0.0':'1.5.1');assert.equal(current.version,minor?'2.1.0':'2.0.0');assert.notEqual(previous.id,current.id);
 const welcome='[data-v2-welcome]',button='#release-update-button';
 const sha=s=>createHash('sha256').update(s).digest('hex');
 const snapshot=p=>p.evaluate(([key,ui])=>[localStorage.getItem(key),localStorage.getItem(ui)],[key,uiKey]);
@@ -31,17 +32,17 @@ async function trial(name,kind,mode,width){
   p=c.pages()[0];if(p)watch(p,issues);else p=await c.newPage();
  }
  try{
-  h.use('v151');await launch();
+  h.use(from);await launch();
   const profile=fixture(kind);
   const theme=kind==='mature'?'christmas':'blueprint';
-  await seed(p,h.origin,profile,{mode:kind==='early'?'easy':'advanced',theme,motion:'reduced',textSize:kind==='near'?150:100,largeControls:kind==='near'});
-  await ready(p,h.origin);await loaded(p,'v151');
+  await seed(p,h.origin,profile,{mode:kind==='early'?'easy':'advanced',theme,motion:'reduced',textSize:kind==='near'?150:100,largeControls:kind==='near'},{seen:minor});
+  await ready(p,h.origin);await loaded(p,from);
   const before=await snapshot(p);
   assert.deepEqual(JSON.parse(before[0]).profile,profile);
   data.history=profile.history.length;data.scheduled=profile.session.scheduled;
   data.active=Object.values(profile.status).filter(x=>x.state==='active').map(x=>x.end);
   data.payments=profile.ships.map(x=>[x.value,x.end]);await compare(p,before,data,'before');
-  await shot(p,name+'-v151');
+  await shot(p,name+'-'+from);
   let old;
   if(mode==='direct'){
    await p.goto('about:blank');h.use(build);await ready(p,h.origin);
@@ -50,7 +51,7 @@ async function trial(name,kind,mode,width){
     await p.fill('#stock-0','7793');
    }
    if(mode==='parallel'){
-    old=await c.newPage();await ready(old,h.origin);await loaded(old,'v151');
+    old=await c.newPage();await ready(old,h.origin);await loaded(old,from);
     await old.click('#edit-cash');await old.fill('#current-cash','8033');
     await p.bringToFront();
    }
@@ -73,18 +74,21 @@ async function trial(name,kind,mode,width){
     await p.route('**/version.json',r=>r.fulfill({status:200,body:'{"format":'}),{times:1});
     await p.click(button);
     await p.waitForFunction(()=>document.querySelector('#release-update-hint').textContent.includes('Could not'));
-    await loaded(p,'v151');await compare(p,before,data,'failedProbe');
+    await loaded(p,from);await compare(p,before,data,'failedProbe');
    }
    await Promise.all([p.waitForNavigation({waitUntil:'load'}),p.click(button)]);await ready(p);
   }
-  await loaded(p,build);await p.waitForSelector(welcome);
+  await loaded(p,build);
+  if(minor){await p.waitForSelector('#next-objective');assert.equal(await p.locator(welcome).count(),0);}
+  else await p.waitForSelector(welcome);
   assert.equal(await p.evaluate(()=>sessionStorage.getItem('brm5-update-intent')),null);
   await compare(p,before,data,'upgraded');await shot(p,name+'-v2');
-  await p.click(welcome+' [data-dismiss]');await p.reload();await ready(p);await loaded(p,build);
+  if(!minor)await p.click(welcome+' [data-dismiss]');
+  await p.reload();await ready(p);await loaded(p,build);
   assert.equal(await p.locator(welcome).count(),0);
   await compare(p,before,data,'refreshed');
   if(old){
-   await loaded(old,'v151');assert.equal(await old.inputValue('#current-cash'),'8033');
+   await loaded(old,from);assert.equal(await old.inputValue('#current-cash'),'8033');
    // A real v2 change must not be overwritten by the old tab's pending draft.
    await p.click('#edit-cash');await p.fill('#current-cash','9364');await p.press('#current-cash','Enter');
    const saved=JSON.parse(await raw(p));assert.equal(saved.profile.cash,9364);

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 const headers=JSON.parse(fs.readFileSync('vercel.json')).headers.at(-2).headers;
 export async function testOrigin(){
-const root='output/candidate';
+const root=/^[a-z0-9-]+$/.test(process.env.QA_BUILD||'')?'output/review/'+process.env.QA_BUILD:'output/candidate';
 const dir=path.resolve(root);
 const server=createServer((req,res)=>{
 try{
