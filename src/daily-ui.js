@@ -1,3 +1,5 @@
+import {createStaffUI} from './staff-ui.js';
+import {icon} from './symbols.js';
 import {tasksFor,researchPowerUsed,followingVisit} from './engine.js';
 import {goalProgress} from './research-view.js';
 import {resourceNames,resourceShort} from './resource-ui.js';
@@ -19,16 +21,23 @@ export function createDailyUI({getState,data,getForecastView,date,money,onCheckI
  function placeInventory(){const easy=document.documentElement.dataset.uiMode==='easy';balanceHost.hidden=!easy;if(easy){if(inventory.parentElement!==$('#daily-stock-slot'))$('#daily-stock-slot').append(inventory);}else if(inventory.parentElement!==stockHome)stockHome.insertBefore(inventory,stockNext);const names=easy?['Cash (USD)','Construction M.','Precious M.','Fuel','Equipment']:['Cash (USD)',...resourceNames];[...inventory.querySelectorAll('#inventory-fields label')].forEach((label,i)=>{const text=[...label.childNodes].find(n=>n.nodeType===3);if(text)text.textContent=names[i];});}
 
  const summary=document.createElement('div');summary.id='easy-goal-summary';summary.className='easy-only';$('#eta').after(summary);
- const planGate=document.createElement('div');planGate.className='easy-only advanced-gate';planGate.innerHTML='<h3>Detailed session forecast</h3><p>Switch to Advanced mode in Appearance to see the full forecast and planning details.</p><button class="ghost" type="button" data-daily-advanced>Open Appearance settings</button>';$('#plan').prepend(planGate);
+ const planGate=document.createElement('div');planGate.className='easy-only advanced-gate';planGate.innerHTML='<button class="ghost" type="button" data-daily-advanced>Open Appearance settings</button>';$('#plan').append(planGate);
  const recent=document.createElement('details');recent.className='easy-only recent-changes';recent.innerHTML='<summary>Recent changes &amp; Undo</summary><div id="easy-recent-list"></div><button type="button" class="ghost" data-daily-undo>Undo latest change</button> <a href="#history">View action history</a>';$('#staff').after(recent);
- const department=document.createElement('label');department.className='easy-only department-picker';department.innerHTML='Department<select id="easy-department">'+['Operations','Delivery','Logistics','Defense','Infirmary','Training'].map(n=>`<option>${n}</option>`).join('')+'</select>';$('#staff-form').prepend(department);
- const nav=[...document.querySelectorAll('.sidebar nav a')].map(el=>({el,html:el.innerHTML}));
- let selectedDepartment='Operations',lastMode;
- department.querySelector('select').onchange=event=>{selectedDepartment=event.target.value;staffLayout();};
- function staffLayout(){const rows=[...$('#staff-table').querySelectorAll('tbody tr')],headers=[...$('#staff-table').querySelectorAll('thead th')].map(x=>x.textContent);for(const row of rows){row.classList.toggle('selected-department',row.cells[0].textContent===selectedDepartment);[...row.cells].forEach((cell,i)=>cell.dataset.label=headers[i]||'');}}
+ const staffUI=createStaffUI(getState);
+ const nav=[...document.querySelectorAll('.sidebar nav a')];
+ const titles={today:'Current session',stock:'Resources & money',staff:'Staff & readiness',research:'Research',plan:'Session plan',history:'Action history',guide:'Setup guide'};
+ let lastMode;
  function route(scroll=false){const target=location.hash.slice(1);document.documentElement.dataset.easyTarget=target;if(scroll&&document.documentElement.dataset.uiMode==='easy'&&['plan','history'].includes(target))document.getElementById(target)?.scrollIntoView({block:'start'});}
- function syncMode(){const easy=document.documentElement.dataset.uiMode==='easy';if(lastMode!==easy){const order=easy?['#today','#stock','#research']:nav.map(n=>n.el.getAttribute('href'));for(const href of order){const entry=nav.find(n=>n.el.getAttribute('href')===href);if(entry)entry.el.parentElement.append(entry.el);}lastMode=easy;}for(const {el,html}of nav){el.innerHTML=html;const href=el.getAttribute('href');if(easy&&['#today','#research','#stock'].includes(href))el.innerHTML=({'#today':'◈ Current Session','#research':'⌘ Research','#stock':'▦ My HQ'})[href];el.classList.toggle('easy-nav-secondary',easy&&!['#today','#research','#stock'].includes(href));}
-  $('#finish-session-top').textContent=easy?'Open session check-in':'Mark session as completed';$('#stock .section-heading h2').textContent=easy?'My HQ':'Resources & money';route();staffLayout();placeInventory();
+ function syncMode(){const easy=document.documentElement.dataset.uiMode==='easy';if(lastMode!==easy){
+   for(const link of nav){
+     const key=link.hash.slice(1);
+     const title=easy&&key==='stock'?'My HQ':titles[key];
+     link.innerHTML=icon(key)+'<span>'+title+'</span>';
+
+   }
+   lastMode=easy;
+  }
+  $('#finish-session-top').textContent='Open session check-in';$('#stock .section-heading h2').textContent=easy?'My HQ':'Resources & money';route();staffUI.sync();placeInventory();
  }
  function sync(){
   const s=getState(),view=getForecastView(),now=Date.now(),d=dailySummary(s,data,view.result,now,view.current),p=d.progress;
@@ -40,6 +49,7 @@ export function createDailyUI({getState,data,getForecastView,date,money,onCheckI
    if(d.readyShips)checks.push({title:`Collect ${d.readyShips} ready ${d.readyShips===1?'delivery':'deliveries'}`,text:'Record payments after collecting them in BRM5.',section:'deliveries'});
    if(d.completed)checks.push({title:`Confirm ${d.completed} finished research ${d.completed===1?'item':'items'}`,text:'Record completion to unlock the next prerequisites.',section:'research'});
    if(d.starts)checks.push({title:`${d.starts} research ${d.starts===1?'start':'starts'} planned`,text:'Follow the order in your check-in, including short follow-ups.',section:'research'});
+   if(view.current&&view.result.rows[0]?.delivery?.recovery)checks.push({title:'Choose how to cover the cash shortage',text:'Check your fuel staffing before sending a delivery.',section:'deliveries'});
    if(d.changedAssignments)checks.push({title:'Operations suggestion not yet recorded',text:`Recorded: ${s.assign.join(' / ')}. Suggested: ${d.assign.join(' / ')}. CM / PM / Fuel / Equipment.`,section:'ops'});
   }
   const warnings=[...document.querySelectorAll('#attention .attention-item:not(.good)')].map(e=>e.outerHTML).join('');

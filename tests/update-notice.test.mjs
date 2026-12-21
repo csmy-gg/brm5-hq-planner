@@ -2,6 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {rememberUpdateIntent,consumeUpdateNotice,UPDATE_INTENT_KEY,UPDATE_NOTICE_KEY} from '../src/update-notice.js';
 const storage=()=>{const map=new Map();return {getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};};
+test('2.0 waits for account resolution and an unobstructed view, then appears once even across rebuilds',()=>{
+ const local=storage(),session=storage(),opts={version:'2.0.0',current:'a',existing:true,local,session};
+ assert.equal(consumeUpdateNotice(opts),false);
+ assert.equal(consumeUpdateNotice({...opts,settled:true,blocked:true}),false);
+ assert.equal(local.getItem(UPDATE_NOTICE_KEY),null);
+ assert.equal(consumeUpdateNotice({...opts,settled:true}),true);
+ rememberUpdateIntent(session,{id:'b',version:'2.0.0'});
+ assert.equal(consumeUpdateNotice({...opts,current:'b',settled:true}),false);
+ assert.equal(session.getItem(UPDATE_INTENT_KEY),null);
+});
+test('2.0 skips first-time setup, stale intent and blocked storage',()=>{
+ const local=storage(),session=storage(),opts={version:'2.0.0',current:'a',existing:false,local,session,settled:true};
+ rememberUpdateIntent(session,{id:'other',version:'1.3.0'});
+ assert.equal(consumeUpdateNotice(opts),false);
+ assert.equal(consumeUpdateNotice({...opts,existing:true}),false);
+ assert.equal(consumeUpdateNotice({...opts,existing:true,local:{getItem(){throw Error('disabled');}}}),false);
+});
 test('existing 1.1 users see scheduling notice once; new visitors and ordinary later refreshes stay quiet',()=>{
  const local=storage(),session=storage(),options={version:'1.2.0',current:'build12',local,session};
  assert.equal(consumeUpdateNotice({...options,existing:false}),false);

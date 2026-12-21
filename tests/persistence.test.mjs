@@ -15,6 +15,81 @@ function fake(db,id){let who=id,change;const client={
 function device(db,id,storage=memory(),observe=()=>{}){const client=fake(db,id);let state;const p=createPersistence({validate:validateProfile,empty,client,storage,onChange:(s,context)=>{state=s;observe(s,context);}});state=p.load();return {p,client,storage,get state(){return state;},edit(cash){const n={...state,cash,revision:crypto.randomUUID()};p.save(n);state=n;return n;}};}
 async function init(d){await d.p.init();if(d.p.choice?.kind==='new')await d.p.resolve('empty');}
 
+function holdNextRead(device,db,id){
+ const snapshot=structuredClone(db.rows.get(id));
+ const normal=device.client.from;
+ let release;
+ const delayed=new Promise(resolve=>{release=()=>resolve({data:snapshot});});
+ device.client.from=()=>{device.client.from=normal;return {select:()=>({eq:()=>({maybeSingle:()=>delayed})})};};
+ return release;
+}
+test('a queued storage event cannot switch a tab back to old data',async()=>{
+ const a=device(backend(),null);await init(a);
+ a.edit(12);const old=a.storage.getItem(a.p.key);a.edit(78);
+ assert.equal(a.p.receiveStorage(old).cash,78);
+});
+test('a stale choice cannot replace another tab’s new device edit',async()=>{
+ const db=backend(),a=device(db,'alice');await init(a);
+ const b=device(db,'alice');await init(b);b.edit(915);await tick();a.edit(980);await tick();
+ assert.equal(a.p.choice.kind,'conflict');
+ const next=JSON.parse(a.storage.getItem(a.p.key));
+ next.mutationId=crypto.randomUUID();next.profile.cash=1290;next.profile.revision=crypto.randomUUID();
+ a.storage.setItem(a.p.key,JSON.stringify(next));
+ await assert.rejects(a.p.resolve('cloud'),/changed/i);
+ assert.equal(JSON.parse(a.p.readRaw()).cash,1290);
+});
+test('a stale read failure after an account switch cannot flag the new account',async()=>{
+ const db=backend(),a=device(db,'alice');await init(a);
+ const original=a.client.from;let fail;
+ a.client.from=()=>({select:()=>({eq:()=>({maybeSingle:()=>new Promise((_,reject)=>{fail=reject;})})})});
+ const work=a.p.refresh();a.client.from=original;await a.client.emit(null);
+ fail(Error('offline'));await work;assert.equal(a.p.detail,'');
+});
+test('a late refresh cannot roll back a newer acknowledged edit',async()=>{
+ const db=backend(),a=device(db,'alice');await init(a);
+ const release=holdNextRead(a,db,'alice'),reading=a.p.refresh();
+ a.edit(2738);await tick();assert.equal(a.p.pending,false);
+ release();await reading;
+ assert.equal(a.state.cash,2738);assert.equal(JSON.parse(a.p.readRaw()).cash,2738);
+});
+test('background refresh cannot overwrite an unsynced write by a tab waiting for storage events',async()=>{
+ const db=backend(),a=device(db,'alice');await init(a);
+ const b=device(db,'alice',a.storage),other=device(db,'alice');await init(b);await init(other);
+ other.edit(520);await tick();
+ const release=holdNextRead(a,db,'alice'),reading=a.p.refresh();
+ db.offline=true;b.edit(851);await tick();
+ db.offline=false;release();await reading;await tick();
+ assert.equal(JSON.parse(a.p.readRaw()).cash,851);
+ assert.equal(db.rows.get('alice').profile.cash,520);
+ assert.equal(a.p.choice?.kind,'conflict');
+});
+test('two delayed refreshes cannot apply revisions in reverse order',async()=>{
+ const db=backend(),a=device(db,'alice'),b=device(db,'alice');await init(a);await init(b);
+ b.edit(41);await tick();
+ const release=holdNextRead(a,db,'alice'),reading=a.p.refresh();
+ b.edit(63);await tick();await a.p.refresh();release();await reading;
+ assert.equal(a.state.cash,63);assert.equal(JSON.parse(a.p.readRaw()).cash,63);
+});
+test('offline first sign-in must still request a save choice after recovery',async()=>{
+ const db=backend(),a=device(db,null);await init(a);a.edit(763);
+ db.offline=true;await a.client.emit('alice');assert.equal(a.p.locked,true);
+ db.offline=false;await a.p.refresh();
+ assert.equal(a.p.choice?.kind,'new');assert.equal(a.p.choice.guest.cash,763);
+ assert.equal(db.writes,0);
+});
+test('retry after offline first sign-in does not skip the guest versus cloud decision',async()=>{
+ const db=backend(),a=device(db,null),b=device(db,'alice');await init(b);b.edit(633);await tick();
+ await init(a);a.edit(852);db.offline=true;await a.client.emit('alice');db.offline=false;
+ await a.p.refresh();assert.equal(a.p.choice?.kind,'import');
+ assert.equal(a.p.choice.guest.cash,852);assert.equal(a.p.choice.remote.profile.cash,633);
+});
+test('sign-in response does not replace newer local work from a second tab',async()=>{
+ const db=backend(),a=device(db,'alice');await init(a);
+ const other=device(db,'alice',a.storage),release=holdNextRead(other,db,'alice');
+ const loading=other.p.init();await tick();a.edit(716);await tick();release();await loading;
+ assert.equal(JSON.parse(a.p.readRaw()).cash,716);assert.equal(other.state.cash,716);
+});
+
 test('daily schedule survives guest reload and account sync without changing pending deadlines',async()=>{
  const db=backend(),guest=device(db,null);await guest.p.init();
  const profile={...guest.state,schedule:{mode:'daily',times:['14:00','20:00']},anchor:'2026-10-24T14:00',session:{scheduled:Date.parse('2026-10-24T14:00Z'),completed:[]},revision:crypto.randomUUID()};

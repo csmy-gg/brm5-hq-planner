@@ -6,7 +6,7 @@ import {scheduleChange} from './schedule.js';
 import {createScheduleControls} from './schedule-controls.js';
 import {downloadJSON} from './account-ui.js';
 import {AREAS,count} from './engine.js';
-import {resourceSymbols} from './resource-ui.js';
+import {icon as drawIcon} from './symbols.js';
 const $=s=>document.querySelector(s);
 function trapFocus(dialog){dialog.addEventListener('keydown',event=>{if(event.key!=='Tab')return;const controls=[...dialog.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]):not([type="hidden"]),select:not([disabled]),summary,[tabindex="0"]')].filter(el=>el.getClientRects().length&&!el.closest('[hidden]'));const first=controls[0],last=controls.at(-1);if(!first)return;if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}});}
 export function createPlannerUI({getState,persistence,commit,adopt,onPreferences,notify,hasDrafts,clearDrafts}){
@@ -38,7 +38,7 @@ export function createPlannerUI({getState,persistence,commit,adopt,onPreferences
   function message(text,error=false){const el=$('#settings-message');el.textContent=text;el.setAttribute('role',error?'alert':'status');el.classList.toggle('error',error);}
   function dirty(){return drawer.open&&base&&(JSON.stringify(fieldPreferences())!==JSON.stringify(base)||JSON.stringify(fields())!==JSON.stringify(baseFields));}
   function apply(value){applyPreferences(value);if(lastMode!==value.mode){disclosures.forEach(el=>el.open=value.mode==='advanced');lastMode=value.mode;}onPreferences(value);}
-  function selectGroup(group){drawer.querySelectorAll('[data-settings-panel]').forEach(el=>el.hidden=Number(el.dataset.settingsPanel)!==group);drawer.querySelectorAll('[data-settings-group]').forEach(el=>el.setAttribute('aria-pressed',String(Number(el.dataset.settingsGroup)===group)));}
+  function selectGroup(group){drawer.querySelector(".drawer-content").scrollTop=0;drawer.querySelectorAll('[data-settings-panel]').forEach(el=>el.hidden=Number(el.dataset.settingsPanel)!==group);drawer.querySelectorAll('[data-settings-group]').forEach(el=>el.setAttribute('aria-pressed',String(Number(el.dataset.settingsGroup)===group)));}
   function fillHQ(){const s=getState();for(const id of ['power','reserve','uptime','capacity','anchor','interval','visitMinutes','productionBuffer','timezone'])$('#'+id).value=s[id];$('#auto-capacity').checked=s.autoCapacity;$('#capacity').disabled=s.autoCapacity;timezone.sync();scheduleControls.fill(s);}
   function open(group=0,element=null){if(drawer.open){selectGroup(group);return;}trigger=element||document.activeElement;preferences=readPreferences();$('#seasonal-expiry-note').textContent=Date.now()<HALLOWEEN_END?'Returns to your previous theme on 2 November 2026 at 00:00 CET.':'Available year-round. Choose another theme whenever you like.';fillPreferences(preferences);fillHQ();base=structuredClone(preferences);baseFields=fields();$('#settings-unsaved').hidden=true;message('');selectGroup(group);drawer.showModal();$('#close-settings').focus();syncStatus();}
   function close(){if(dirty()){$('#settings-unsaved').hidden=false;$('#settings-keep').focus();return;}drawer.close();}
@@ -56,7 +56,7 @@ export function createPlannerUI({getState,persistence,commit,adopt,onPreferences
   }catch(error){message(error.message,true);return false;}}
   function syncStatus(){
     $('#account').classList.toggle('needs-attention',Boolean(persistence.choice||persistence.detail));
-    $('#drawer-account-summary').textContent=persistence.user?'Signed in as '+(persistence.user.email||'a player'):'Guest HQ · saved in this browser';$('#drawer-save-status').textContent=persistence.status;
+    $('#drawer-account-summary').textContent=persistence.user?'Signed in as '+(persistence.user.email||'a player'):'Guest HQ';
     $('#reset-scope').textContent=persistence.user?'Resets your account HQ and syncs the empty template to your other devices.':'Resets only this browser’s guest HQ.';
     $('#reset-hq').disabled=!persistence.canReset;$('#reset-availability').textContent=persistence.canReset?'Your current HQ will be preserved in browser recovery before reset.':'Finish syncing, reconnect and resolve save conflicts before resetting.';
     for(const button of drawer.querySelectorAll('[data-account-proxy]')){button.hidden=Boolean(persistence.user);button.disabled=!persistence.providers.includes(button.dataset.accountProxy);}
@@ -66,9 +66,9 @@ export function createPlannerUI({getState,persistence,commit,adopt,onPreferences
     if(!preferences.modeChosen&&getState().setupComplete){preferences=savePreferences({...preferences,modeChosen:true});}
     if(!drawer.open)applyPreferences(preferences);syncStatus();
     const s=getState(),total=AREAS.reduce((sum,area)=>sum+Object.values(s.staff[area]).reduce((a,b)=>a+b,0),0),unavailable=AREAS.reduce((sum,area)=>sum+s.unavailable[area],0);
-    $('#readiness-summary').innerHTML=`<div><span class="eyebrow">STAFF READINESS</span><h3>${total-unavailable} / ${total} available</h3><p class="muted">${unavailable} unavailable · ${count(s,'Operations')} Operations available</p></div><button type="button" class="ghost" id="update-readiness">Update staff</button>`;
-    $('#update-readiness').onclick=()=>{disclosures[0].open=true;$('#staff-form').scrollIntoView({block:'start'});$('#staff-form input')?.focus();};
-    for(const selector of ['#inventory-fields','#allocation-fields'])$(selector)?.querySelectorAll('label').forEach((label,index)=>{const resource=selector==='#inventory-fields'?index-1:index;if(resource>=0&&!label.querySelector('.resource-label-icon')){const icon=document.createElement('span');icon.className='resource-label-icon';icon.setAttribute('aria-hidden','true');icon.textContent=resourceSymbols[resource]+' ';label.prepend(icon);}});
+    $('#readiness-summary').innerHTML=`<div><strong>${total-unavailable} / ${total} available</strong><p class="muted">${unavailable} unavailable · ${count(s,'Operations')} Operations available</p></div><button type="button" class="ghost" id="update-readiness">Update staff</button>`;
+    $('#update-readiness').onclick=()=>{disclosures[0].open=true;$('#staff-form').scrollIntoView({block:'start'});$('#staff-table .selected-department input')?.focus({preventScroll:true});};
+    for(const selector of ['#inventory-fields','#allocation-fields'])$(selector)?.querySelectorAll('label').forEach((label,index)=>{const resource=selector==='#inventory-fields'?index-1:index;if(!label.querySelector('.resource-label-icon')){const icon=document.createElement('span');icon.className='resource-label-icon';icon.setAttribute('aria-hidden','true');icon.innerHTML=drawIcon(['cash','materials','metals','fuel','equipment'][resource+1]);label.prepend(icon);}});
   }
   drawer.addEventListener('input',event=>{if(event.target.matches('#ui-mode,#theme,#ui-layout,#ui-text-size,#ui-motion,#ui-large-controls'))apply(fieldPreferences());if(event.target.form===settings||event.target.matches('#ui-mode,#theme,#ui-layout,#ui-text-size,#ui-motion,#ui-large-controls'))message('Unsaved changes.');if(event.target.matches('#visitMinutes,#timezone'))scheduleControls.preview();});
   drawer.addEventListener('change',event=>{if(event.target.matches('#ui-mode,#theme,#ui-layout,#ui-text-size,#ui-motion,#ui-large-controls'))apply(fieldPreferences());});

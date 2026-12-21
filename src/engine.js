@@ -81,7 +81,13 @@ export function projectStock(s,until,m){
  const fillsAt=free>0&&hourly>0?Math.ceil(s.snapshot+free/hourly*3600000):null;
  // A full starting snapshot does not tell us when it originally filled.
  const fullAt=validTimestamp(fillsAt)&&fillsAt<=until?fillsAt:null;
- return {res:s.res.map((n,i)=>n+gain[i]*factor),capped:total>free+1e-6,fullAt};
+ const res=s.res.map((n,i)=>{
+  const amount=n+gain[i]*factor;
+  // Filling a slot from fractional production can leave e.g. 14.999999999999995.
+  // Only snap new production, never round the player's recorded balances.
+  return amount>n&&Math.abs(amount-Math.round(amount))<1e-7?Math.round(amount):amount;
+ });
+ return {res,capped:total>free+1e-6,fullAt};
 }
 
 function simulateForecast(state,data,now,limit,policy,planner,tasks,m,ids,visit){

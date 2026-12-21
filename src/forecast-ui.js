@@ -17,6 +17,12 @@ export function productionBufferText(buffer){
  return 'Raid / injury buffer: '+buffer.extra+' extra '+(buffer.extra===1?'worker':'workers')+'. The same planned stock is reached in about '+duration(buffer.bufferedHours)+' instead of '+duration(buffer.minimumHours)+'. Storage stays capped; record actual injuries and losses after a raid.';
 }
 export function replenishmentText(shipment){
+ if(shipment?.recovery){
+  const {shortfall,workers}=shipment.recovery;
+  const amount=shortfall.toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:0});
+  const team=workers===1?'1 operator stays':workers+' operators stay';
+  return 'Earn '+amount+' in game to keep your stock, or send '+shipment.quantity+' Fuel. The sale only works on time if '+team+' on Fuel until it is replaced. Collect payment before starting research.';
+ }
  const test=shipment?.replenishment;if(!test)return '';
  return 'Fuel replacement check: about '+Math.floor(test.fuel)+' Fuel by the next visit, even with '+test.workerLoss+' assigned Operations staff unavailable from the start. Protects '+Math.ceil(test.protectedFuel)+' Fuel for research and retained stock. This assumes the suggested assignments and recorded uptime; larger losses can require a new plan.';
 }
