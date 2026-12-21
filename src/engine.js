@@ -1,3 +1,4 @@
+import {stock} from './stockpile.js';
 import {createEmptyProfile} from './empty-profile.js';
 import {zonedTimestamp,validTimestamp} from './time.js';
 import {PLANNING_POLICIES,researchPlanner,planDispatch} from './planning.js';
@@ -109,7 +110,7 @@ function simulateForecast(state,data,now,limit,policy,planner,tasks,m,ids,visit)
  const s=normalizeDeliveries(stateSnapshot(state),data.wiki),rows=[],scheduled=nextVisit(s);
  let occurrence={time:visit?.mode==='extra'?now:scheduled,warnings:[]};
  const needed=()=>tasks.filter(task=>ids.has(task.id)&&s.status[task.id]?.state==='todo');
- const achieved=()=>s.goal==='cash'?s.cash>=s.target:s.goal==='resource'?s.res[s.goalResource]>=s.target:[...ids].every(id=>s.status[id]?.state==='done');
+ const achieved=()=>s.goal==='cash'?s.cash>=s.target:s.goal==='resource'?stock(s).done:[...ids].every(id=>s.status[id]?.state==='done');
  if(achieved())return {rows,finished:true,finish:now,metrics:m,policy};
  const visitMinutes=state.visitMinutes??5,maxHours=Math.max(data.wiki.deliveryHours,...tasks.map(t=>t.hours));
  let finished=false,finish=null;
@@ -147,7 +148,7 @@ function simulateForecast(state,data,now,limit,policy,planner,tasks,m,ids,visit)
   if(finished)break;
  }
  const progress=[...ids].reduce((n,id)=>n+(s.status[id]?.state==='done'?2:s.status[id]?.state==='active'?1:0),0);
- const targetProgress=s.goal==='cash'?s.cash:s.goal==='resource'?s.res[s.goalResource]:progress;
+ const targetProgress=s.goal==='cash'?s.cash:s.goal==='resource'?stock(s).current:progress;
  return {rows,finished,finish,metrics:m,policy,progress:targetProgress};
 }
 export const FORECAST_LIMIT=160;

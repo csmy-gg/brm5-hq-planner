@@ -50,6 +50,14 @@ const cash=p=>p.evaluate(()=>transport.row.profile.cash);
 const device=p=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),account);
 const again=p=>p.evaluate(()=>window.dispatchEvent(new Event('online')));
 const overhaul=h.version(build).version==='2.0.0';
+if(!overhaul)await check('stockpile-sync',{},async p=>{
+ await phase(p,'synced');await p.selectOption('#goal','resource');
+ await p.fill('#pile-rows input','45');await p.click('#pile-add');await p.locator('#pile-rows input').last().fill('50');
+ await p.click('#pile-apply');await p.waitForFunction(()=>transport.row.profile.stockpile?.fuel===45);
+ await phase(p,'synced');assert.deepEqual((await device(p)).profile.stockpile,{fuel:45,cm:50});
+ await edit(p,38900);await phase(p,'synced');
+ assert.deepEqual(await p.evaluate(()=>transport.row.profile.stockpile),{fuel:45,cm:50});
+});
 await check('account-welcome',{upgrade:true},async p=>{
  await phase(p,'synced');
  if(overhaul){await p.waitForSelector(welcome);await p.click('[data-continue]');}

@@ -3,10 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createServer} from 'node:http';
 import {fileURLToPath} from 'node:url';
-import {examples,scene} from './insight-fixtures.mjs';
+import {examples,scene} from './review-examples.mjs';
 import {validateProfile} from '../src/profile.js';
 
-const root=fileURLToPath(new URL('../output/review/v210-final/',import.meta.url));
+const root=fileURLToPath(new URL('../output/review/repair-final/',import.meta.url));
 const build=JSON.parse(fs.readFileSync(path.join(root,'version.json')));
 if(build.version!=='2.1.0')throw Error('Incorrect guest preview');
 const mime={'.html':'text/html;charset=utf-8','.css':'text/css','.js':'application/javascript','.json':'application/json','.woff2':'font/woff2','.png':'image/png','.svg':'image/svg+xml','.txt':'text/plain'};
@@ -19,7 +19,7 @@ for(const name of fs.readdirSync(root,{recursive:true})){
  if(ext==='.js'&&/https:\/\/[a-z0-9-]+\.supabase\.co/.test(bytes.toString()))throw Error('Hosted accounts forbidden');
  files.set('/'+name.replaceAll('\\','/'),[mime[ext],bytes]);
 }
-const address='127.0.0.1',base=Number(process.env.HQ_REVIEW_PORT||5290);
+const address='127.0.0.1',base=Number(process.env.HQ_REVIEW_PORT||5320);
 const url=port=>'http://'+address+':'+port;
 const menu=url(base+1),names=Object.keys(examples);
 const frame=(title,body)=>'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+'</title><style>body{background:#0b1520;color:#edf5fc;font:1rem/1.5 system-ui;max-width:38rem;margin:6vh auto;padding:1rem}h1{line-height:1.2;font-size:1.7rem}a,button{color:#83d6ff;font:inherit}nav a,button{display:block;text-align:left;background:#111f2e;border:1px solid #42627c;border-radius:5px;margin:.45rem 0;padding:.75rem;cursor:pointer}a:focus,button:focus{outline:2px solid white}</style><main><p>BRM5 HQ Planner · v2.1.0 · Guest preview</p><h1>'+title+'</h1>'+body+'</main></html>';

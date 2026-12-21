@@ -1,3 +1,4 @@
+import {validateTargets} from './stockpile.js';
 import {DATA,migrateResearchState} from './full-data.js';
 import {clone,defaults,AREAS,count,normalizeDeliveries,metrics} from './engine.js';
 import {validTimezone,zonedTimestamp,validTimestamp} from './time.js';
@@ -31,7 +32,8 @@ export function validateProfile(input,withHistory=true){
  if(withHistory){if(s.history!=null&&!Array.isArray(s.history))throw Error('Invalid history.');s.history=(s.history||[]).slice(-50).map(entry=>{if(!entry||typeof entry.id!=='string'||!validTimestamp(entry.at)||typeof entry.label!=='string'||!entry.before)throw Error('Invalid history entry.');const before=validateProfile({...entry.before,history:[]},false);delete before.history;return {...entry,label:entry.label.slice(0,240),before};});}else s.history=[];
 
  if(s.overrides&&Object.keys(s.overrides).length)throw Error('Unrecognized research overrides.');
- const validGoals=['all','cash','resource',...DATA.tasks.map(t=>String(t.id))];if(!validGoals.includes(s.goal)||!finite(s.target)||!Number.isInteger(s.goalResource)||s.goalResource<0||s.goalResource>3)throw Error('Invalid goal.');
+ if(Object.hasOwn(s,'stockpile'))validateTargets(s.stockpile);
+ const validGoals=['all','cash','resource',...DATA.tasks.map(t=>String(t.id))];if(!validGoals.includes(s.goal)||!finite(s.target)||!Number.isInteger(s.goalResource)||s.goalResource<0||(s.stockpile?s.goalResource!==4:s.goalResource>3))throw Error('Invalid goal.');
  if(s.legacy!=null&&(!s.legacy||typeof s.legacy!=='object'||Array.isArray(s.legacy)||Object.values(s.legacy).some(value=>typeof value!=='boolean')))throw Error('Invalid supplemental research progress.');
  if(s.setupComplete&&(s.session.scheduled===null||!s.anchor))throw Error('Enter a first visit before finishing setup.');
  delete s.researchProgressCorrections;

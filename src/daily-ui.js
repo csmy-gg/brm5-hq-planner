@@ -41,7 +41,7 @@ export function createDailyUI({getState,data,getForecastView,date,money,onCheckI
  }
  function sync(plan,view=getForecastView()){
   const s=getState(),now=Date.now(),d=dailySummary(s,data,view.result,now,view.current),p=d.progress;
-  $('#easy-goal-summary').innerHTML=`<progress max="100" value="${p.percent}" aria-label="Goal progress"></progress><p>${p.kind==='research'?`${p.done} / ${p.total} completed · ${p.active} in progress`:`${p.current.toLocaleString()} / ${p.target.toLocaleString()}`}</p>`;
+  $('#easy-goal-summary').innerHTML=`<progress max="100" value="${p.percent}" aria-label="Goal progress"></progress><p>${p.kind==='resource'?Math.floor(p.percent)+'% of targets met':p.kind==='research'?`${p.done} / ${p.total} completed · ${p.active} in progress`:`${p.current.toLocaleString()} / ${p.target.toLocaleString()}`}</p>`;
   $('#daily-recorded-at').textContent='Recorded '+date(s.snapshot,true);$('#daily-capacity').textContent=d.freePower+' / '+s.power+' research power free · '+Math.floor(s.res.reduce((a,b)=>a+b,0))+' / '+(view.result?.metrics.capacity??(s.autoCapacity?'—':s.capacity))+' storage used';
   const checks=[];
   if(!s.setupComplete)checks.push({title:'Finish setting up your HQ',text:'Copy your in-game totals, staff, research and schedule.',link:'#guide'});

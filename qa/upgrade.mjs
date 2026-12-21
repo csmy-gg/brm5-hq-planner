@@ -34,6 +34,7 @@ async function trial(name,kind,mode,width){
  try{
   h.use(from);await launch();
   const profile=fixture(kind);
+  if(minor&&mode==='direct')profile.res[1]=74.375;
   const theme=kind==='mature'?'christmas':'blueprint';
   await seed(p,h.origin,profile,{mode:kind==='early'?'easy':'advanced',theme,motion:'reduced',textSize:kind==='near'?150:100,largeControls:kind==='near'},{seen:minor});
   await ready(p,h.origin);await loaded(p,from);

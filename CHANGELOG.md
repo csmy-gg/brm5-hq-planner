@@ -6,6 +6,9 @@ Version numbers describe the size of an update: **major.minor.patch**. The first
 
 ## [2.1.0] — 2026-12-21
 
+- Added up to four resource targets in one stockpile with shared storage checks.
+- Kept cash and resource targets separate when changing goals.
+- Coordinated production and surplus deliveries across stockpile targets.
 - Fixed research starts being offered with slightly too little stock.
 - Fixed cash edits with fractional resource balances.
 - Recovered from incomplete forecast replies.

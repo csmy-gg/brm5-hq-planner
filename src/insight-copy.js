@@ -1,3 +1,4 @@
+import {stock} from './stockpile.js';
 import {LABELS} from './engine.js';
 import {researchDuration} from './duration.js';
 
@@ -38,9 +39,11 @@ export function describeIssue(issue,date){
    item('Delivery staff', 'All slots are busy. Collect the next payment to free staff.'+(when?' Due '+when+'.':''),'delivery'):
    item('Delivery capacity','No staff available to cover '+dollars(x.missing)+'. Review the roster or earn cash in game.','deliveryStaff');
   case 'income':return item('No stock to send',!x.ops?'Check available Operations staff.':!x.uptime?'Uptime is 0%. Review your estimate.':'Assign workers to produce stock for a delivery.',!x.ops?'staff':!x.uptime?'planning':'ops');
+  case 'overfull':return item('Over capacity',amount(x.amount)+' units above storage. Verify recorded balances and capacity.','balances');
+  case 'spacing':return x.blocked?item('Projected storage shortage','The plan still needs '+amount(x.release)+' units of space. Check surplus stock and available delivery staff.','delivery'):item('Production timing','The next production cycle would crowd out another target. Try shorter visit intervals or free more space.','schedule');
   case 'storage':return x.hard?
-   item('Storage limit','You need '+amount(x.minimum)+' slots in total. Capacity is '+amount(x.capacity)+'. Check Logistics or your override.','planning'):
-   item('Storage space',amount(x.space)+' slots free for '+amount(x.need)+' more units. '+(x.plannedSale?'Check the planned delivery before making room.':'Make room without spending needed stock.'),x.plannedSale?'delivery':'balances');
+   item('Storage limit','You need '+amount(x.minimum)+' slots in total. '+(x.stockGoal?'Reduce targets by '+amount(x.minimum-x.capacity)+' or review capacity ('+amount(x.capacity)+').':'Review capacity ('+amount(x.capacity)+') or Logistics.'),'planning'):
+   item('Storage space',amount(x.space)+' slots free for '+amount(x.need)+' more units. Free '+amount(x.release)+' units. '+(x.plannedSale?'Check the planned delivery before making room.':'Make room without spending needed stock.'),x.plannedSale?'delivery':'balances');
   case 'capacity':return item('Later storage limit',x.task.name+' needs '+number(x.minimum)+' slots. Capacity is '+number(x.capacity)+'.','planning');
   case 'fill':return x.elapsed?item('Storage forecast','Storage may have filled at '+when+'. Check actual stock.','balances'):
    item('Storage forecast',(x.planned?'With the planned assignments, storage':'Storage')+' may fill at '+when+'. Consider visiting earlier.','schedule');
@@ -61,7 +64,7 @@ export function describeIssue(issue,date){
 
 export function objectiveText(plan,s,date){
  const {task,action,payment,sale,goal,prerequisite}=plan;
- const name=task?.name??(s.goal==='cash'?dollars(s.target)+' cash':s.goal==='resource'?amount(s.target)+' '+LABELS[s.goalResource]:'Research plan');
+ const name=task?.name??(s.goal==='cash'?dollars(s.target)+' cash':s.goal==='resource'?stock(s).rows.map(r=>amount(r.required)+' '+LABELS[r.resource]).join(' · '):'Research plan');
  const reason=prerequisite&&goal?'Required for '+goal.name+'. ':plan.unlocks?'Required for '+plan.unlocks+'. ':'';
  const result=(text,link,title=name)=>({title,text,link,label:actions[action]});
  switch(action){
@@ -109,6 +112,10 @@ export function forecastText(plan,s,date){
   const cost=plan.task&&s.status[plan.task.id].state==='todo'?plan.task.name+' needs '+dollars(plan.task.cost)+' and '+plan.task.power+' power. Duration · '+researchDuration(plan.task.hours)+'. ':'';
   details.push(['Research',cost+'The plan protects your '+dollars(s.reserve)+' reserve.']);
  }
+ if(s.goal==='resource'){
+  const p=stock(s);
+  details.push(['Stockpile',p.rows.map(r=>LABELS[r.resource]+' · '+amount(r.recorded)+' recorded, '+amount(r.required)+' target, '+amount(r.missing)+' needed').join('. ')+'. All balances must be met together.']);
+ }
  if(f.collections)details.push(['Payments','The plan counts delivery income only at a visit when you can collect it.']);
  if(f.recovery){
   const sale=f.recovery;
@@ -123,7 +130,7 @@ export function forecastText(plan,s,date){
  const limit=f.limit+(f.limit===1?' visit':' visits');
  const {recorded,projected,target}=f.progress;
  const value=s.goal==='cash'?dollars:amount;
- const unit=s.goal==='cash'?'':s.goal==='resource'?' '+LABELS[s.goalResource]:' research items';
+ const unit=s.goal==='cash'?'':s.goal==='resource'?stock(s).rows.length===1?' '+LABELS[stock(s).rows[0].resource]:' units toward targets':' research items';
  details.push(['Simulated progress','Recorded · '+value(recorded)+unit+'. Projected at visit '+f.visits+' · '+value(projected)+' of '+value(target)+unit+'.']);
  if(f.cause&&!plan.primary.includes(f.cause)){
   const issue=describeIssue(f.cause,date);details.push([issue.title,issue.text]);

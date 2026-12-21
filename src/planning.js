@@ -1,3 +1,4 @@
+import {stock} from './stockpile.js';
 // Pure planning decisions. Only the forecast applies these to a disposable copy of the HQ.
 export const PLANNING_POLICIES=['critical','packing','duration','unlocks','legacy'];
 // A projected balance can differ from a whole slot by a few floating-point
@@ -50,14 +51,14 @@ export function productionPlan(state,remaining,metrics,wiki,rank,policy){
  const primary=[0,1,2,3].map(i=>focus.reduce((n,t)=>n+t.res[i],0));
  const secondary=demand.map((n,i)=>Math.max(Math.min(n,[24,24,45,45][i]),largest[i]));
  const pending=(state.ships||[]).reduce((n,ship)=>n+ship.value,0),price=wiki.sellPrices.fuel;
- const cashNeed=state.goal==='cash'?Math.max(0,state.target-state.cash-pending):Math.max(0,remaining.reduce((n,t)=>n+t.cost,0)+state.reserve-state.cash-pending);
+ const cashNeed=state.goal==='resource'?0:state.goal==='cash'?Math.max(0,state.target-state.cash-pending):Math.max(0,remaining.reduce((n,t)=>n+t.cost,0)+state.reserve-state.cash-pending);
  const immediateCash=Math.max(0,focus.reduce((n,t)=>n+t.cost,0)+state.reserve-state.cash-pending);
  if(state.goal==='cash'){primary.fill(0);secondary.fill(0);primary[2]=cashNeed/price;}
- else if(state.goal==='resource'){primary.fill(0);secondary.fill(0);primary[state.goalResource]=state.target;}
+ else if(state.goal==='resource'){primary.fill(0);secondary.fill(0);primary.splice(0,4,...stock(state).want);}
  else {primary[2]+=immediateCash/price;secondary[2]=Math.max(secondary[2],largest[2]+Math.min(90,cashNeed/price));}
  const keep=demand.map((n,i)=>i===2?Math.min(n,Math.max(largest[i],30)):n);
- if(state.goal==='resource')keep[state.goalResource]=state.target;
- const missing=focus.length?Math.min(...focus.map(t=>t.res.reduce((n,c,i)=>n+Math.max(0,c-state.res[i]),0))):state.goal==='resource'?Math.max(0,state.target-state.res[state.goalResource]):0;
+ if(state.goal==='resource')keep.splice(0,4,...primary);
+ const missing=focus.length?Math.min(...focus.map(t=>t.res.reduce((n,c,i)=>n+Math.max(0,c-state.res[i]),0))):state.goal==='resource'?stock(state).need:0;
  const researchStock=demand.map((n,i)=>Math.min(n,Math.max(largest[i],focus.reduce((sum,t)=>sum+t.res[i],0))));
  const recovery=state.goal!=='cash'&&state.goal!=='resource'&&state.res.reduce((a,b)=>a+b,0)>=metrics.capacity-1e-7&&metrics.ops>0&&state.uptime>0?frontier.filter(t=>t.deps.every(id=>state.status[id]?.state==='done')&&t.power<=state.power&&t.res.reduce((a,b)=>a+b,0)<=metrics.capacity&&t.res.some((n,i)=>n>state.res[i]+1e-7)).map(t=>({keep:t.res,space:t.res.reduce((n,c,i)=>n+Math.max(0,c-state.res[i]),0)})):[];
  return {primary,secondary,keep,researchStock,cashNeed,recovery,spaceNeed:wholeSlots(state.res.reduce((a,b)=>a+b,0)-metrics.capacity+Math.min(missing,metrics.capacity))};
@@ -86,6 +87,39 @@ function cashRecovery(state,remaining,metrics,wiki,capacity,hours){
 // states; no projected production or delivery payment enters the recorded HQ.
 export function planDispatch(state,remaining,metrics,wiki,rank,policy,capacity,hours){
  const planningState={...state,interval:Math.max(0,hours)},makePlan=s=>productionPlan(s,remaining,metrics,wiki,rank,policy);
+ if(state.goal==='resource'){
+  const p=stock(state,state.res,metrics.capacity);
+  const stopped=p.excess||p.overfull||p.done||!metrics.ops||!state.uptime;
+  const sale=stopped?null:chooseDelivery(state,{keep:p.want,spaceNeed:wholeSlots(p.release),cashNeed:0,strict:true},capacity,wiki);
+  const res=state.res.map((n,i)=>n-(sale?.resource===i?sale.quantity:0));
+  const allocation=planAssignments({...planningState,res},{primary:p.want,secondary:[0,0,0,0]},metrics);
+  if(stopped) return {sale:null,allocation:{assign:[0,0,0,0]}};
+  // Keep the remaining slots available for other targets. Production is
+  // continuous between visits, so never assume a worker stops at a target.
+  if(p.rows.length>1){
+   const room=Math.max(0,metrics.capacity-res.reduce((a,b)=>a+b,0));
+   const gain=metrics.rates.map(n=>n*hours/24*state.uptime/100);
+   const safe=assign=>{
+    const raw=assign.map((n,i)=>n*gain[i]),sum=raw.reduce((a,b)=>a+b,0);
+    const scale=sum>room?room/sum:1;
+    return raw.reduce((n,x,i)=>n+Math.max(0,x*scale-p.gaps[i]),0)<=Math.max(0,room-p.need)+1e-9;
+   };
+   if(!safe(allocation.assign)||!safe(allocation.buffer.base)){
+    const assign=[0,0,0,0];
+    const order=p.rows.filter(r=>r.missing&&gain[r.resource]>0).sort((a,b)=>a.missing/gain[a.resource]-b.missing/gain[b.resource]);
+    for(let left=metrics.ops;left>0;){
+     const before=left;
+     for(const {resource:i,missing} of order){
+      if(!left||assign[i]>=1000||assign[i]*gain[i]>=missing)continue;
+      assign[i]++;if(safe(assign))left--;else assign[i]--;
+     }
+     if(left===before)break;
+    }
+    return {sale,allocation:{assign}};
+   }
+  }
+  return {sale,allocation};
+ }
  const initial=makePlan(planningState),ordinary=chooseDelivery(planningState,initial,capacity,wiki);
  const afterSale=sale=>({...planningState,res:planningState.res.map((n,i)=>n-(i===sale?.resource?sale.quantity:0)),ships:[...(state.ships||[]),...(sale?[{value:sale.value}]:[])]});
  const result=sale=>{const next=afterSale(sale);return {sale,allocation:planAssignments(next,makePlan(next),metrics)};};
@@ -131,7 +165,7 @@ export function chooseDelivery(state,plan,capacity,wiki){
  if(capacity<=0||(!plan.cashNeed&&!plan.spaceNeed))return null;
  const candidates=[];
  for(let i=0;i<4;i++){
-  const price=wiki.sellPrices[['cm','pm','fuel','equipment'][i]],surplus=Math.max(0,Math.floor(state.res[i]-plan.keep[i]+1e-7));
+  const price=wiki.sellPrices[['cm','pm','fuel','equipment'][i]],surplus=Math.max(0,Math.floor(state.res[i]-plan.keep[i]+(plan.strict?0:1e-7)));
   const quantity=Math.min(surplus,capacity,Math.max(Math.ceil(plan.spaceNeed),Math.ceil(plan.cashNeed/price)));
   if(quantity>0)candidates.push({resource:i,quantity,value:quantity*price});
  }

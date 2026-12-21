@@ -1,3 +1,5 @@
+import {createStockEditor} from './stockpile-ui.js';
+import {switchGoal,stock,units} from './stockpile.js';
 import {analyzePlan} from './plan-insights.js';
 import {createInsightUI} from './insight-ui.js';
 import {saveFeedback,showSaveFeedback} from './save-feedback.js';
@@ -40,8 +42,9 @@ let state=normalizeDeliveries(defaults(DATA.tasks),DATA.wiki),filter='all',full=
 let dailyUI,accountUI,plannerUI,releaseUpdates,releaseReloadApproved=false,lastIdentity=null,researchView=readPreferences(),deferredState=null,previousResearchLayout=null;
 filter=researchView.filter;
 let updateNotice,sessionSettled=false;
+const pileEditor=createStockEditor(()=>state,DATA.wiki,commit);
 const dirtyForms=new Set();let submittingForm=null,dispatchToken=crypto.randomUUID();
-function hasDrafts(){return dirtyForms.size>0||Boolean(document.querySelector('.research-timer-editor:not([hidden]),.delivery-timer-editor:not([hidden])'))||workspace?.hasDrafts||setupResearch?.hasDrafts;}
+function hasDrafts(){return pileEditor.active||dirtyForms.size>0||Boolean(document.querySelector('.research-timer-editor:not([hidden]),.delivery-timer-editor:not([hidden])'))||workspace?.hasDrafts||setupResearch?.hasDrafts;}
 function editing(){return hasDrafts()||plannerUI?.editing||Boolean(document.querySelector('dialog[open]'));}
 function captureDrafts(){return [...dirtyForms].map(id=>{const form=document.getElementById(id);return form?{id,hidden:form.hidden,fields:[...form.elements].map(el=>({id:el.id,value:el.value,checked:el.checked,tag:el.tagName}))}:null;}).filter(Boolean);}
 function restoreDrafts(drafts){for(const draft of drafts){const form=document.getElementById(draft.id);if(!form)continue;form.hidden=draft.hidden;draft.fields.forEach((entry,i)=>{const el=entry.id?document.getElementById(entry.id):form.elements[i];if(el&&el.tagName===entry.tag){el.value=entry.value;if(el.type==='checkbox')el.checked=entry.checked;}});}}
@@ -54,7 +57,7 @@ function receiveIncoming(next,context={}){
  if(action==='ignore'){deferredState=null;$('#remote-update').hidden=true;return;}
  if(action==='defer'){deferredState=next;$('#remote-update').hidden=false;return;}
  if(switching)plannerUI?.identityChanged();plannerUI?.existingAccount(next);
- state=next;deferredState=null;$('#remote-update').hidden=true;if(switching){costReview.clear();dirtyForms.clear();lastIdentity=identity;setupResearch.reset();}document.querySelector('#finish-session-dialog')?.close();render();
+ state=next;deferredState=null;$('#remote-update').hidden=true;if(switching){pileEditor.close();costReview.clear();dirtyForms.clear();lastIdentity=identity;setupResearch.reset();}document.querySelector('#finish-session-dialog')?.close();render();
 }
 const syncBoardTools=installBoardTools(clearResearchFilters);
 const costReview=createCostReview({getState:()=>state,getTasks:()=>tasksFor(state,DATA),money,esc,inspect:inspectResearch});
@@ -147,10 +150,10 @@ function render(){
  $('#finish-session-top').dataset.finishSession=nxt;
  $('#extra-checkin').hidden=!(state.setupComplete&&nxt>Date.now());
  $('#session-completion-note').textContent='Record what you did in the controls below, then mark this session finished. '+(lastSession?'Last confirmed '+date(lastSession.finishedAt,true)+'.':'The current session stays here until you confirm it.');
- $('#goal').innerHTML=`<option value="all">All research (${tasks.length} items)</option><option value="cash">Reach a cash balance</option><option value="resource">Build a resource stockpile</option>`+productGoals(tasks).map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');const legacyGoal=!['all','cash','resource',...productGoals(tasks).map(t=>String(t.id))].includes(state.goal);if(legacyGoal)$('#goal').insertAdjacentHTML('afterbegin',`<option value="${esc(state.goal)}" disabled hidden>Choose a product or goal</option>`);$('#legacy-goal-note').hidden=!legacyGoal;$('#goal').value=state.goal;$('#target-wrap').hidden=!['cash','resource'].includes(state.goal);$('#target').value=state.target;$('#goal-resource').innerHTML=LABELS.map((n,i)=>`<option value="${i}">${n}</option>`).join('');$('#goal-resource').value=state.goalResource;$('#goal-resource').hidden=state.goal!=='resource';
- const progress=goalProgress(state,tasks),goalName=state.goal==='all'?'All research':state.goal==='cash'?'Cash target':state.goal==='resource'?LABELS[state.goalResource]+' target':tasks.find(t=>String(t.id)===state.goal)?.name||'Research goal';
- $('#goal-progress').innerHTML='<div class="goal-heading"><div><span class="eyebrow">YOUR GOAL</span><h3>'+esc(goalName)+'</h3></div><strong>'+Math.round(progress.percent)+'%</strong></div><progress max="100" value="'+progress.percent+'" aria-label="'+esc(goalName)+' progress"></progress>'+(progress.kind==='research'?'<p>'+progress.done+' / '+progress.total+' completed · '+progress.active+' active · '+progress.todo+' not started</p><div class="goal-shortages"><div><span class="muted">Cash shortfall now</span><strong>'+money(progress.cashShortfall)+'</strong></div><div><span class="muted">Resource shortfalls now</span><div>'+resourceMarkup(progress.resourceShortfalls)+'</div></div></div><details><summary>Remaining purchase totals</summary><p>'+money(progress.cash)+' · '+resourceMarkup(progress.resources)+'</p><p class="hint">Unstarted research only. Shared prerequisites count once; active research has already been paid for.</p></details>':'<p>'+num(progress.current)+' / '+num(progress.target)+' · '+num(progress.shortfall)+' still needed</p>')+'<p class="hint">Current-balance estimate'+(progress.kind==='research'?' · protects your cash reserve':'')+'. Pending delivery income: '+money(progress.pendingIncome)+' (available only after collection). Forecast dates are estimates.</p>';
- const remaining=tasks.filter(t=>ids.has(t.id)&&state.status[t.id].state==='todo');$('#goal-needs').textContent=state.goal==='cash'?`Need ${money(Math.max(0,state.target-state.cash))} more cash.`:state.goal==='resource'?`Need ${num(Math.max(0,state.target-state.res[state.goalResource]))} more ${LABELS[state.goalResource]}.`:`Remaining research costs: ${money(remaining.reduce((n,t)=>n+t.cost,0))} · ${resourceText(KEYS.map((_,i)=>remaining.reduce((n,t)=>n+t.res[i],0)))}`;
+ $('#goal').innerHTML=`<option value="all">All research (${tasks.length} items)</option><option value="cash">Reach a cash balance</option><option value="resource">Build a resource stockpile</option>`+productGoals(tasks).map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');const legacyGoal=!['all','cash','resource',...productGoals(tasks).map(t=>String(t.id))].includes(state.goal);if(legacyGoal)$('#goal').insertAdjacentHTML('afterbegin',`<option value="${esc(state.goal)}" disabled hidden>Choose a product or goal</option>`);$('#legacy-goal-note').hidden=!legacyGoal;$('#goal').value=state.goal;$('#target-wrap').hidden=state.goal!=='cash';$('#target').value=state.target;$('#goal-resource').hidden=true;pileEditor.render();
+ const progress=goalProgress(state,tasks),goalName=state.goal==='all'?'All research':state.goal==='cash'?'Cash target':state.goal==='resource'?'Resource stockpile':tasks.find(t=>String(t.id)===state.goal)?.name||'Research goal';
+ $('#goal-progress').innerHTML='<div class="goal-heading"><div><span class="eyebrow">YOUR GOAL</span><h3>'+esc(goalName)+'</h3></div><strong>'+(progress.kind==='resource'?Math.floor(progress.percent):Math.round(progress.percent))+'%</strong></div><progress max="100" value="'+progress.percent+'" aria-label="'+esc(goalName)+' progress"></progress>'+(progress.kind==='research'?'<p>'+progress.done+' / '+progress.total+' completed · '+progress.active+' active · '+progress.todo+' not started</p><div class="goal-shortages"><div><span class="muted">Cash shortfall now</span><strong>'+money(progress.cashShortfall)+'</strong></div><div><span class="muted">Resource shortfalls now</span><div>'+resourceMarkup(progress.resourceShortfalls)+'</div></div></div><details><summary>Remaining purchase totals</summary><p>'+money(progress.cash)+' · '+resourceMarkup(progress.resources)+'</p><p class="hint">Unstarted research only. Shared prerequisites count once; active research has already been paid for.</p></details>':progress.kind==='resource'?'<p>'+units(progress.shortfall)+' units still needed. Each resource must meet its own target.</p>':'<p>'+num(progress.current)+' / '+num(progress.target)+' · '+num(progress.shortfall)+' still needed</p>')+'<p class="hint">Current-balance estimate'+(progress.kind==='research'?' · protects your cash reserve':'')+'. Pending delivery income: '+money(progress.pendingIncome)+' (available only after collection). Forecast dates are estimates.</p>';
+ const remaining=tasks.filter(t=>ids.has(t.id)&&state.status[t.id].state==='todo');$('#goal-needs').textContent=state.goal==='cash'?`Need ${money(Math.max(0,state.target-state.cash))} more cash.`:state.goal==='resource'?units(stock(state).need)+' units still needed across targets.':`Remaining research costs: ${money(remaining.reduce((n,t)=>n+t.cost,0))} · ${resourceText(KEYS.map((_,i)=>remaining.reduce((n,t)=>n+t.res[i],0)))}`;
 
  const done=tasks.filter(t=>state.status[t.id].state==='done').length,active=tasks.filter(t=>state.status[t.id].state==='active'),power=researchPowerUsed(state,tasks,now),used=state.res.reduce((a,b)=>a+b,0);
  const completion=$('#all-research-complete');
@@ -342,7 +345,13 @@ $('#staff-form').onsubmit=e=>{e.preventDefault();act(()=>{const n=clone(state);$
 $('#allocation').onsubmit=e=>{e.preventDefault();act(()=>({...clone(state),assign:KEYS.map((_,i)=>input('assign-'+i))}),'Operations assignments saved.');};
 $('#sale').onsubmit=e=>{e.preventDefault();act(()=>applySessionAction(state,{type:'dispatch',resource:Number($('#sale-resource').value),quantity:input('sale-qty'),alreadyReflected:$('#sale-reflected').checked,token:dispatchToken},DATA),'Delivery recorded. Choose Record another delivery to send more.');};
 const anotherDelivery=document.createElement('button');anotherDelivery.type='button';anotherDelivery.className='ghost';anotherDelivery.textContent='Record another delivery';$('#sale button[type=submit]').after(anotherDelivery);anotherDelivery.onclick=()=>{dispatchToken=crypto.randomUUID();$('#sale button[type=submit]').disabled=false;$('#sale-qty').focus();};
-$('#goal').onchange=()=>act(()=>({...clone(state),goal:$('#goal').value}));$('#target').onchange=()=>act(()=>({...clone(state),target:input('target')}));$('#goal-resource').onchange=()=>act(()=>({...clone(state),goalResource:Number($('#goal-resource').value)}));
+$('#goal').onchange=()=>{
+ const goal=$('#goal').value;
+ $('#goal').value=state.goal;
+ if(goal==='resource'){pileEditor.open();return;}
+ act(()=>switchGoal(state,goal));
+};
+$('#target').onchange=()=>act(()=>({...clone(state),target:input('target')}));
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||e.detail>1)return;
 if(b.hasAttribute('data-clear-research'))clearResearchFilters();
 if(b.id==='extra-checkin')openFinishReview(nextVisit(state),b,null,true);

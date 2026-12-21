@@ -20,7 +20,7 @@ export function createInsightUI({date,esc,navigate}){
   if(button)navigate(button.dataset.insightLink,currentTask,button);
  });
  function render(s,plan,identity,finishedCatalogue){
-  const next=JSON.stringify([identity,s.goal,s.goalResource,s.target]);
+  const next=JSON.stringify([identity,s.goal,s.goalResource,s.target,s.stockpile]);
   if(context!==next){disclosure(false);context=next;restoreLink=null;}
   currentTask=plan.task?.id;
   const {title,caption:subtitle,details}=forecastText(plan,s,date);

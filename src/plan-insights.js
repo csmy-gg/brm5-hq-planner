@@ -1,3 +1,4 @@
+import {stock as pile} from './stockpile.js';
 import {
  FORECAST_LIMIT,freeDeliverySlots,goalIds,metrics,nextVisit,projectStock,
  researchBlockers,researchPowerUsed,tasksFor
@@ -78,12 +79,13 @@ function stockIssues(s,m,missing,now,rows,task,add){
  const estimated=missing.every(x=>current[x.resource]+x.tolerance>=x.required);
  if(estimated){add({kind:'snapshot',level:'action',missing});return;}
  const stockGoal=s.goal==='resource';
- const minimum=stockGoal?s.target:sum(task.res);
+ const minimum=stockGoal?pile(s).total:sum(task.res);
  const over=minimum>m.capacity+(stockGoal?0:EPS);
+ const release=stockGoal?pile(s,s.res,m.capacity).release:Math.max(0,need-space);
  const sale=first?.delivery;
- if(over||need>space+EPS){
+ if(over||release>(stockGoal?0:EPS)){
   add({kind:'storage',level:sale&&!over?'action':'change',space,need,minimum,capacity:m.capacity,
-   hard:over,plannedSale:!!sale});
+   release,stockGoal,hard:over,plannedSale:!!sale});
  }else{
   // The pending visit may already be due. Only mention lost production if
   // the constrained resource is still short at the actual simulated visit.
@@ -129,14 +131,21 @@ function evidence(s,f,todo,ids,issues,now){
  const recovery=rows.find(r=>r.delivery?.recovery)?.delivery;
  const replenishment=rows.find(r=>r.delivery?.replenishment)?.delivery;
  const cash=s.goal==='cash',stock=s.goal==='resource';
- const recorded=cash?s.cash:stock?s.res[s.goalResource]:[...ids].filter(id=>s.status[id].state==='done').length;
- const projected=cash?last.after.cash:stock?last.after.res[s.goalResource]:
+ const recorded=cash?s.cash:stock?pile(s).current:[...ids].filter(id=>s.status[id].state==='done').length;
+ const projected=cash?last.after.cash:stock?pile(s,last.after.res).current:
   recorded+sum(rows.map(r=>r.completes.filter(id=>ids.has(id)).length));
- const progress={recorded,projected,target:cash||stock?s.target:ids.size};
+ const progress={recorded,projected,target:stock?pile(s).total:cash?s.target:ids.size};
  const progressed=projected>recorded||rows.some(r=>cash?r.delivery?.value>0:!stock&&r.starts.length>0);
  const acquired=!progressed&&last&&todo.length>0&&(
   (last.after.cash>s.cash&&total(todo,'cost')+s.reserve>s.cash)||
   last.after.res.some((n,i)=>n>s.res[i]+EPS&&sum(todo.map(t=>t.res[i]))>s.res[i]+EPS));
+ if(stock&&!f.finished&&rows.length>=limit&&s.uptime&&f.metrics?.ops&&
+    !issues.some(i=>i.hard)&&rows.slice(-3).every(row=>!row.delivery&&!row.assign.some(Boolean))){
+  const p=pile(s,last.after.res,f.metrics.capacity);
+  if(p.need&&!issues.some(i=>i.kind==='spacing')){
+   issues.push({kind:'spacing',level:'risk',blocked:p.release>0,release:p.release,hard:true});
+  }
+ }
  const cause=issues.find(i=>i.hard);
  const beyond=rows.length>=limit;
  const kind=f.finished&&validTimestamp(f.finish)?'estimate':
@@ -157,7 +166,7 @@ export function analyzePlan(s,data,view,now=Date.now(),tasks=tasksFor(s,data),id
  const required=research?tasks.filter(t=>ids.has(t.id)):[];
  const todo=required.filter(t=>s.status[t.id].state==='todo');
  const done=research?required.length===ids.size&&required.length>0&&required.every(t=>s.status[t.id].state==='done'):
-  (s.goal==='cash'?s.cash:s.res[s.goalResource])>=s.target;
+  (s.goal==='cash'?s.cash>=s.target:pile(s).done);
  if(done)return empty('complete');
  if(view.pending)return empty('pending');
  if(view.error)return empty('error');
@@ -191,8 +200,14 @@ export function analyzePlan(s,data,view,now=Date.now(),tasks=tasksFor(s,data),id
   }else if(pay.ready)add({kind:'collect',level:'action',...pay});
   else add({kind:'arrival',level:'wait',...pay});
  }
- const missing=s.goal==='resource'?[{resource:s.goalResource,missing:s.target-s.res[s.goalResource],required:s.target,tolerance:0}]:
+ const missing=s.goal==='resource'?pile(s).rows.filter(r=>r.missing>0):
   gaps.filter(x=>x.kind==='material').map(x=>({...x,required:task.res[x.resource],tolerance:0}));
+ if(s.goal==='resource'){
+  const p=pile(s,s.res,m.capacity);
+  if(p.overfull)add({kind:'overfull',level:'change',amount:p.overfull});
+  if(!f.finished&&!p.excess&&!p.overfull&&!p.release&&p.rows.length>1&&m.ops&&s.uptime&&
+    f.rows.every(row=>!row.assign.some(Boolean)&&!row.delivery))add({kind:'spacing',level:'change'});
+ }
  if(missing.length)stockIssues(s,m,missing,now,f.rows,task,add);
  if(research&&!f.finished&&todo.length)futureIssues(s,todo,m,data.wiki,task,add);
  const payment=plan.payment;
