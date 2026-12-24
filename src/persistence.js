@@ -3,20 +3,23 @@ import {saveSignature} from './save-state.js';
 
 const copy=value=>JSON.parse(JSON.stringify(value));
 const token=()=>globalThis.crypto.randomUUID();
-export function createPersistence({validate,empty,onChange=()=>{},onStatus=()=>{},storage=globalThis.localStorage,client:injected,url=import.meta.env?.VITE_SUPABASE_URL,key:publishable=import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY}={}){
+export function createPersistence({validate,empty,onChange=()=>{},onStatus=()=>{},storage,client:injected,url=import.meta.env?.VITE_SUPABASE_URL,key:publishable=import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY}={}){
+ // Some browsers throw on access to localStorage itself. Read inside the guarded operations.
+ storage??={getItem:k=>globalThis.localStorage.getItem(k),setItem:(k,v)=>globalThis.localStorage.setItem(k,v)};
  const client=injected??(url&&publishable?createClient(url,publishable,{auth:{flowType:'pkce',detectSessionInUrl:false,persistSession:true,autoRefreshToken:true}}):null);
  const prefix='brm5-public-v2:'+((url||'guest').replace(/^https?:\/\//,'').split('.')[0]);
+ let readNumber=0,needsAccountLoad=false,choiceMutation=null,hasDeviceSave=false;
  let user=null,envelope=null,busy=false,generation=0,running=false,again=false,choice=null,problem='',providers=[];
  const listeners=()=>onStatus();
  const guestKey=prefix+':guest',accountKey=id=>prefix+':account:'+id;
  const activeKey=()=>user?accountKey(user.id):guestKey;
  function read(k=activeKey()){const raw=storage.getItem(k);if(!raw)return null;const e=JSON.parse(raw);if(e?.format!==1||!Number.isInteger(e.baseRevision)||e.baseRevision<0||typeof e.dirty!=='boolean'||typeof e.mutationId!=='string')throw Error('Saved HQ could not be read. Export or restore a backup before continuing.');e.profile=validate(e.profile);return e;}
- function persist(e){storage.setItem(activeKey(),JSON.stringify(e));envelope=e;}
+ function persist(e){storage.setItem(activeKey(),JSON.stringify(e));envelope=e;hasDeviceSave=true;}
  function fresh(profile=empty()){return {format:1,profile:validate(profile),baseRevision:0,dirty:false,mutationId:token()};}
  function notify(reason='remote'){onChange(copy(envelope.profile),{reason});listeners();}
  function changedGuest(){const e=read(guestKey);return e&&(e.profile.setupComplete||e.profile.schedule?.mode==='daily'||e.profile.history?.length||e.profile.cash||e.profile.res.some(Boolean)||Object.values(e.profile.status).some(x=>x.state!=='todo')||Object.values(e.profile.staff).some(a=>Object.values(a).some(Boolean)))?e:null;}
  function guestDecision(){const guest=changedGuest()?.profile;return guest?(typeof guest.revision==='string'&&guest.revision?guest.revision:saveSignature(guest)):null;}
- function setChoice(kind,remote){choice={kind,remote,local:copy(envelope.profile),guest:changedGuest()?.profile||null};listeners();}
+ function setChoice(kind,remote){choiceMutation=envelope.mutationId;choice={kind,remote,local:copy(envelope.profile),guest:changedGuest()?.profile||null};listeners();}
  function recover(remote,local){
   const backup={exportedAt:new Date().toISOString(),account: user?.id,cloud:remote?.profile??null,device:copy(local)};
   const recoveryKey=prefix+':recovery:'+(user?.id||'guest');
@@ -24,10 +27,50 @@ export function createPersistence({validate,empty,onChange=()=>{},onStatus=()=>{
  }
  async function fetchRow(){const {data,error}=await client.from('hq_profiles').select('profile,revision,updated_at,last_mutation_id').eq('user_id',user.id).maybeSingle();if(error)throw error;return data?{...data,profile:validate(data.profile)}:null;}
  function accept(remote,reason='remote',decision=envelope.guestDecision){persist({...fresh(remote.profile),baseRevision:remote.revision,guestDecision:decision});choice=null;problem='';notify(reason);}
+ // A response can arrive after another tab has finished a save but before its storage event.
+ // Always consult the durable copy before applying an asynchronous result.
+ function readDevice(){
+  const latest=read();
+  if(latest&&(latest.mutationId!==envelope.mutationId||latest.baseRevision!==envelope.baseRevision||latest.dirty!==envelope.dirty)){
+   envelope=latest;
+   onChange(copy(latest.profile),{reason:'remote'});
+  }
+ }
  async function refresh(){
   if(!user||!client||busy||choice)return;
-  if(envelope.dirty)return flush();
-  const epoch=generation;try{const remote=await fetchRow();if(epoch!==generation)return;if(envelope.dirty)return flush();if(remote&&remote.revision!==envelope.baseRevision)accept(remote);problem='';listeners();}catch{problem='Could not reach account saves. Your device copy is safe.';listeners();}
+  if(!needsAccountLoad&&envelope.dirty)return flush();
+  const epoch=generation,request=++readNumber,initial=needsAccountLoad;
+  const stale=()=>epoch!==generation||request!==readNumber||Boolean(choice);
+  if(initial){busy=true;listeners();}
+  try{
+   const remote=await fetchRow();
+   if(stale())return;
+   readDevice();
+   // An older snapshot is not a newer account change, even if the revisions differ.
+   if(remote&&remote.revision<envelope.baseRevision)return;
+   if(!remote&&envelope.baseRevision>0)throw Error('Account save missing');
+   problem='';
+   if(envelope.dirty){
+    if(remote?.last_mutation_id===envelope.mutationId)accept(remote);
+    else if((remote?.revision||0)!==envelope.baseRevision)setChoice('conflict',remote);
+   }else if(initial){
+    if(!remote)setChoice('new',null);
+    else{
+     const decision=guestDecision(),assessed=Object.hasOwn(envelope,'guestDecision');
+     if(decision!==null&&(!envelope.baseRevision||(assessed&&envelope.guestDecision!==decision)))setChoice('import',remote);
+     else accept(remote,'load',assessed?envelope.guestDecision:decision);
+    }
+   }else if(remote&&remote.revision>envelope.baseRevision)accept(remote);
+   needsAccountLoad=false;
+  }catch{
+   if(!stale())problem=initial?'Could not load your account save. Reconnect before editing to keep both copies safe.':'Could not reach account saves. Your device copy is safe.';
+  }finally{
+   if(epoch===generation&&request===readNumber){
+    if(initial)busy=false;
+    listeners();
+    if(!choice&&!problem&&envelope.dirty)void flush();
+   }
+  }
  }
  async function flush(){
   if(!user||!client||busy||choice||!envelope.dirty)return;
@@ -39,39 +82,39 @@ export function createPersistence({validate,empty,onChange=()=>{},onStatus=()=>{
    const remote=Array.isArray(data)?data[0]:data;
    if(!remote||!Number.isInteger(remote.revision))throw Error('Invalid save response');
    // A newer local action may have happened while the request was in flight.
-   const latest=read();if(latest&&latest.mutationId!==envelope.mutationId){envelope=latest;onChange(copy(latest.profile));}
+   readDevice();
+   if(envelope.baseRevision>=remote.revision&&envelope.mutationId!==sending.mutationId)return;
    persist({...envelope,baseRevision:remote.revision,dirty:envelope.mutationId!==sending.mutationId});problem='';
   }catch(error){
    if(epoch!==generation)return;
    if(error.code==='40001'){
-    try{const remote=await fetchRow();if(epoch===generation)setChoice('conflict',remote);}catch{problem='A save changed on another device. Reconnect to review both copies.';}
+    try{const remote=await fetchRow();if(epoch!==generation)return;readDevice();if(remote?.last_mutation_id===envelope.mutationId)accept(remote);else if(envelope.dirty&&(!remote||remote.revision>envelope.baseRevision))setChoice('conflict',remote);}catch{if(epoch===generation)problem='A save changed on another device. Reconnect to review both copies.';}
    }else problem='Offline or account save unavailable—changes waiting to sync.';
   }finally{running=false;listeners();if(user&&!busy&&!choice&&(again||(!problem&&envelope.dirty))){again=false;queueMicrotask(flush);}}
  }
  async function switchUser(next){
   const id=next?.id??null;if(id===(user?.id??null)&&envelope)return;
-  generation++;const epoch=generation;user=next;busy=Boolean(user);choice=null;problem='';
+  generation++;user=next;needsAccountLoad=busy=Boolean(user);choice=null;problem='';again=false;
   // Never display the previous user's HQ, even while the next account is loading.
-  try{envelope=read()||fresh();}catch{envelope=fresh();problem='This device has an unreadable save. Restore a backup before editing.';}
-  notify();if(!user){busy=false;listeners();return;}
-  try{
-   const remote=await fetchRow();if(epoch!==generation)return;
-   if(envelope.dirty){
-    if(remote?.last_mutation_id===envelope.mutationId)accept(remote);
-    else if((remote?.revision||0)!==envelope.baseRevision)setChoice('conflict',remote);
-   }else if(remote){const decision=guestDecision(),assessed=Object.hasOwn(envelope,'guestDecision'),knownAccount=envelope.baseRevision>0;if(decision!==null&&(!knownAccount||(assessed&&envelope.guestDecision!==decision)))setChoice('import',remote);else accept(remote,'load',assessed?envelope.guestDecision:decision);}
-   else setChoice('new',null);
-  }catch{problem='Could not load your account save. Reconnect before editing to keep both copies safe.';}
-  finally{if(epoch===generation){busy=false;listeners();if(!choice&&!problem)flush();}}
+  hasDeviceSave=false;
+  try{envelope=read();hasDeviceSave=Boolean(envelope);envelope??=fresh();}catch{envelope=fresh();problem='This device has an unreadable save. Restore a backup before editing.';}
+  notify();busy=false;
+  if(user)await refresh();
  }
  return {
   get key(){return activeKey();},get user(){return user;},get client(){return client;},get providers(){return providers;},get choice(){return choice;},get pending(){return Boolean(user&&envelope?.dirty);},get locked(){return busy||Boolean(choice)||Boolean(user&&problem&&!envelope?.dirty);},
   get status(){return !user?'Saved in this browser':choice?'Choose which HQ to use':busy?'Loading account save…':envelope?.dirty?(problem?'Offline—changes waiting to sync':'Saving to account'):problem?'Account save unavailable':'Saved to account';},
   get detail(){return problem;},
   get canReset(){return !busy&&!running&&!choice&&!problem&&!envelope?.dirty&&(!user||globalThis.navigator?.onLine!==false);},
-  load(){envelope=read()||fresh();return copy(envelope.profile);},
+  get hasDeviceSave(){return hasDeviceSave;},
+  load(){envelope=read();hasDeviceSave=Boolean(envelope);envelope??=fresh();return copy(envelope.profile);},
   readRaw(){const latest=read();return latest?JSON.stringify(latest.profile):null;},
-  receiveStorage(raw){const e=JSON.parse(raw);e.profile=validate(e.profile);envelope=e;listeners();if(user)queueMicrotask(refresh);return copy(e.profile);},
+  receiveStorage(){
+   const latest=read();
+   if(latest){envelope=latest;hasDeviceSave=true;}
+   if(choice&&choiceMutation!==envelope.mutationId)setChoice(choice.kind,choice.remote);
+   listeners();if(user)queueMicrotask(refresh);return copy(envelope.profile);
+  },
   save(profile){
    if(this.locked)throw Error('Review your account save before making changes. Your device copy is preserved.');
    const latest=read();if(latest&&latest.profile.revision!==envelope.profile.revision)throw Error('Progress changed in another tab. Reload and review before saving.');
@@ -116,6 +159,11 @@ export function createPersistence({validate,empty,onChange=()=>{},onStatus=()=>{
   async resolve(which){
    if(!choice||busy)throw Error('No save choice is waiting.');
    if(!['cloud','device','guest','empty'].includes(which))throw Error('Unknown save choice.');
+   const latest=read();
+   if(latest&&latest.mutationId!==choiceMutation){
+    readDevice();setChoice(choice.kind,choice.remote);
+    throw Error('Progress changed in another tab. Review both saves again.');
+   }
    const c=choice,local=which==='guest'?c.guest:which==='empty'?empty():envelope.profile;
    if(which==='cloud'&&!c.remote||which==='guest'&&!c.guest)throw Error('That save is not available.');
    const backup=recover(c.remote,local); // Storage must succeed before replacing either copy.

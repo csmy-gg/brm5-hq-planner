@@ -9,7 +9,7 @@ import {resourceMarkup} from './resource-ui.js';
 const escape=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const short=['CM','PM','Fuel','Equipment'];
 export function createSessionWorkspace({getState,commit,data,date,money,getForecast}){
- const dialog=document.querySelector('#finish-session-dialog'),$=s=>dialog.querySelector(s),$$=s=>[...dialog.querySelectorAll(s)];let context=null,trigger=null;
+ const dialog=document.querySelector('#finish-session-dialog'),$=s=>dialog.querySelector(s),$$=s=>[...dialog.querySelectorAll(s)];let context=null,trigger=null,opening=null;
  const total=(s,area)=>Object.values(s.staff[area]).reduce((n,x)=>n+x,0);
  const quantity=n=>(Math.floor(n*100)/100).toLocaleString('en-US');
  const resources=resourceMarkup;
@@ -45,7 +45,7 @@ export function createSessionWorkspace({getState,commit,data,date,money,getForec
   const suggested=context.plan.delivery;
   const rows=s.ships.map(ship=>{const ready=ship.end<=Date.now();return `<article class="ws-action-row" data-ws-ship="${ship.id}"><div class="ws-row-title"><strong>${ship.quantity} ${LABELS[ship.resource]}</strong><span class="badge ${ready?'':'active'}" data-ws-due="${ship.end}">${ready?'Ready to collect':'In transit'}</span></div><p>Payout ${money(ship.value)} · ${ship.staffIds.length} staff · due ${date(ship.end,true)}</p>${included('ws-collected-'+ship.id,'My cash already includes this payment')}${button('collect','Record collection',`data-ws-id="${ship.id}" ${ready?'':'disabled'}`)}${timer('delivery',ship.id,ship.end)}</article>`;}).join('')||'<p class="muted">No outgoing deliveries.</p>';
   const sent=s.ships.find(x=>x.recordToken===context.dispatchToken),recorded=s.session.actionKeys?.includes(context.dispatchToken);
-  const dispatchRow=recorded?`<div class="ws-recorded">✓ Dispatch recorded${sent?': '+sent.quantity+' '+LABELS[sent.resource]:''}. It is already in your delivery list.</div>${button('another-dispatch','Record another delivery')}`:`<form data-ws-form="dispatch" class="ws-dispatch"><h4>${suggested?'Send this session’s planned delivery':'Send a delivery if needed'}</h4><p class="muted">${suggested?'Suggested: '+plannedDeliveryText(context.plan,money)+'.':'No sale is currently suggested. You can still record a delivery here.'} Payment arrives after ${data.wiki.deliveryHours} hours.</p>${suggested?.replenishment?'<p class="hint">'+replenishmentText(suggested)+'</p>':''}<div class="inline-fields"><label>Resource<select id="ws-dispatch-resource">${LABELS.map((name,i)=>`<option value="${i}" ${i===(suggested?.resource??2)?'selected':''}>${name}</option>`).join('')}</select></label><label>Quantity<input id="ws-dispatch-quantity" aria-describedby="ws-dispatch-capacity" type="number" min="1" step="1" required value="${Math.max(1,suggested?.quantity??0)}"></label></div>${included('ws-dispatch-reflected','My resources already reflect this dispatch')}<p id="ws-dispatch-capacity" class="hint" role="status"></p><button type="submit" class="secondary">Record dispatch</button><p class="hint">Record this after sending it in BRM5. The tracker saves its resource cost and outgoing timer.</p></form>`;
+  const dispatchRow=recorded?`<div class="ws-recorded">✓ Dispatch recorded${sent?': '+sent.quantity+' '+LABELS[sent.resource]:''}. It is already in your delivery list.</div>${button('another-dispatch','Record another delivery')}`:`<form data-ws-form="dispatch" class="ws-dispatch"><h4>${suggested?.recovery?'Optional fuel sale':suggested?'Send this session’s planned delivery':'Send a delivery if needed'}</h4><p class="muted">${suggested?'Suggested: '+plannedDeliveryText(context.plan,money)+'.':'No sale is currently suggested. You can still record a delivery here.'} Payment arrives after ${data.wiki.deliveryHours} hours.</p>${suggested?.replenishment||suggested?.recovery?'<p class="hint">'+replenishmentText(suggested)+'</p>':''}<div class="inline-fields"><label>Resource<select id="ws-dispatch-resource">${LABELS.map((name,i)=>`<option value="${i}" ${i===(suggested?.resource??2)?'selected':''}>${name}</option>`).join('')}</select></label><label>Quantity<input id="ws-dispatch-quantity" aria-describedby="ws-dispatch-capacity" type="number" min="1" step="1" required value="${Math.max(1,suggested?.quantity??0)}"></label></div>${included('ws-dispatch-reflected','My resources already reflect this dispatch')}<p id="ws-dispatch-capacity" class="hint" role="status"></p><button type="submit" class="secondary">Record dispatch</button><p class="hint">Record this after sending it in BRM5. The tracker saves its resource cost and outgoing timer.</p></form>`;
   return `<section class="ws-card"><div class="ws-section-title"><div><h3>3. Deliveries</h3><p>Collect each ready payment or record the delivery you sent. Each action saves once.</p></div></div><div class="ws-delivery-list">${rows}</div>${dispatchRow}</section>`;
  }
  function research(s){
@@ -138,15 +138,34 @@ export function createSessionWorkspace({getState,commit,data,date,money,getForec
  $('#workspace-refresh').onclick=()=>{write([],'Session: suggestions refreshed',{after:()=>{refreshPlan(true);}});};
  setInterval(()=>{if(!context||!dialog.open)return;if(context.extra&&Date.now()>=context.scheduled)$('#finish-dialog-date').textContent='Your scheduled visit is now due. Finish this extra check-in, then open the scheduled visit.';$$('[data-ws-due]').forEach(el=>{const end=Number(el.dataset.wsDue),minutes=Math.max(0,Math.ceil((end-Date.now())/60000)),left=Math.floor(minutes/60)+'h '+String(minutes%60).padStart(2,'0')+'m';if(el.closest('[data-ws-ship]')){el.textContent=end<=Date.now()?'Ready to collect':left+' remaining';el.classList.toggle('active',end>Date.now());}else el.textContent=researchCountdown(end)+(end>Date.now()?' · due '+date(end,true):'');});refreshEligibility();},1000);
  dialog.addEventListener('cancel',event=>{if(context?.dirty.size){event.preventDefault();close();}});
- dialog.addEventListener('close',()=>{context=null;getForecast(null).catch(()=>{});const target=trigger;trigger=null;if(target?.isConnected)target.focus();else document.querySelector('#finish-session').focus();});
+ dialog.addEventListener('close',()=>{
+  // The old dialog's close event may run after the next check-in starts.
+  // Never clear the new editor or replace its pending extra-visit forecast.
+  if(dialog.open)return;
+  context=null;
+  const target=trigger;
+  trigger=null;
+  if(opening)return;
+  getForecast(null).catch(()=>{});
+  if(target?.isConnected)target.focus();else document.querySelector('#finish-session').focus();
+ });
  return {
   onForecastChange(view){if(!context||!dialog.open)return;if(view.pending){context.plan.ready=false;refreshEligibility();}else if(!view.error)refreshPlan();},
-  get forecastContext(){return context?.extra?{mode:'extra',scheduled:context.scheduled}:null;},
+  get forecastContext(){
+   if(opening)return opening.visit;
+   return dialog.open&&context?.extra?{mode:'extra',scheduled:context.scheduled}:null;
+  },
   get hasDrafts(){return Boolean(context?.dirty.size);},
   async open(scheduled,element,section,extra=false){
-   if(dialog.open)return;if(scheduled!==nextVisit(getState()))throw Error('The current session changed. Review it first.');
+   if(dialog.open||opening)return;if(scheduled!==nextVisit(getState()))throw Error('The current session changed. Review it first.');
    const openedAt=Date.now();if(extra&&(!getState().setupComplete||scheduled<=openedAt))throw Error('Use the scheduled check-in once your visit is due.');
-   const revision=getState().revision,result=await getForecast(extra?{mode:'extra',scheduled}:null);if(dialog.open)return;if(revision!==getState().revision||scheduled!==nextVisit(getState()))throw Error('The HQ changed while opening this session. Try again.');
+   const revision=getState().revision;
+   opening={visit:extra?{mode:'extra',scheduled}:null};
+   let result;
+   try{result=await getForecast(opening.visit);}
+   finally{opening=null;}
+   if(dialog.open)return;
+   if(revision!==getState().revision||scheduled!==nextVisit(getState()))throw Error('The HQ changed while opening this session. Try again.');
    trigger=element;context={extra,openedAt,extraToken:extra?'extra-'+crypto.randomUUID():null,scheduled,revision:getState().revision,plan:plan(result),manualStarts:new Set(),inputDrafts:new Map(),dirty:new Set(),rankArea:'Operations',researchReflected:false,flags:{},dispatchToken:'checkin-'+scheduled+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)};
    dialog.querySelector('.ws-footer > p.hint').textContent=extra?'Saved actions stay recorded when you close. Finishing this extra check-in keeps the scheduled visit.':'Saved actions stay recorded when you close. Finishing saves your final balance inputs and advances to the next visit.';$('#finish-dialog-title').textContent=extra?'Extra check-in':'Complete this session';$('#confirm-finish-dialog').textContent=extra?'Save updates & finish extra check-in':'Save updates & finish session';$('#finish-dialog-date').textContent=extra?date(openedAt)+' · Your next scheduled visit stays at '+date(scheduled):date(scheduled);$('#workspace-status').hidden=true;render();dialog.showModal();$('#close-finish-dialog').focus({preventScroll:true});$('.ws-body').scrollTop=0;if(section){const target=dialog.querySelector(section==='deliveries'?'.ws-delivery-list':section==='research'?'.ws-research-planned':`[data-ws-form="${section}"]`);target?.scrollIntoView({block:'start'});}
   }

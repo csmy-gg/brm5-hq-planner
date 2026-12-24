@@ -4,6 +4,28 @@ Short release notes for BRM5 HQ Planner, newest first. The version shown in the 
 
 Version numbers describe the size of an update: **major.minor.patch**. The first number is a large app, code or UI overhaul; the second is a noticeable user-experience improvement; the third is a small fix or subtle change. Increasing a higher number resets the lower numbers to zero.
 
+## [2.0.0] — 2026-12-24
+
+- Redesigned the session overview, balance editor and navigation for phones and larger screens.
+- Added a research cost review that counts shared prerequisites once and shows remaining shortfalls.
+- Moved research search and filters into separate pop-outs and added sorting by name, cost, duration and power.
+- Added a one-time welcome for returning players that waits until check-in and save dialogs close.
+- Added a save indicator for unsaved edits, local saves, account sync and errors.
+- Updated the HQ illustration and separated setup completion from backup actions.
+- Added live staffing totals, clearer rank inputs and warnings when assignments exceed available staff.
+- Added an “All research complete” message when every item is confirmed.
+- Fixed a false change warning when starting an extra check-in immediately after finishing a visit.
+- Improved keyboard focus, theme contrast and small-screen layouts.
+- Reduced backup file sizes and restored support for large exports from long-running HQs.
+- Added a fuel replacement option for cash shortages when storage is full.
+- Protected saved research from incomplete, conflicting or unsupported backup records.
+- Fixed unnecessary delivery suggestions caused by rounding fractional production.
+- Kept the check-in refresh button readable at larger text sizes.
+- Prevented delayed account responses from replacing newer progress in another tab.
+- Restored the choice between guest and account saves after reconnecting.
+- Closed account comparisons and recovery prompts when a session ends.
+- Fixed a startup failure when the browser blocks storage access.
+
 ## [1.5.1] — 2026-12-16
 
 - Corrected Mechanical Joining III to 30 hours and 15 minutes. BRM5 displays `6:15:00`, but the research takes an additional 24 hours.

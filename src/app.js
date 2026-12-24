@@ -1,3 +1,9 @@
+import {saveFeedback,showSaveFeedback} from './save-feedback.js';
+import {installBoardTools} from './board-tools.js';
+import {staffTable} from './staff-ui.js';
+import {installNavigation} from './navigation.js';
+import {orderResearch} from './research-review.js';
+import {createCostReview} from './cost-review.js';
 import {createForecastController} from './forecast-controller.js';
 import {createDailyUI} from './daily-ui.js';
 import {researchDuration as durationLabel} from './duration.js';
@@ -15,6 +21,7 @@ import {visibleResearch,goalProgress,productGoals} from './research-view.js';
 import {resourceMarkup} from './resource-ui.js';
 import {applySessionAction} from './session-actions.js';
 import {validateProfile as validate} from './profile.js';
+import {exportBackup,readBackup} from './backup.js';
 import {createPersistence} from './persistence.js';
 import {createAccountUI} from './account-ui.js';
 import {zonedTimestamp,calendarInput,validTimezone} from './time.js';
@@ -30,13 +37,14 @@ installFeedback();
 let state=normalizeDeliveries(defaults(DATA.tasks),DATA.wiki),filter='all',full=false,toastTimer,storageOk=true;
 let dailyUI,accountUI,plannerUI,releaseUpdates,releaseReloadApproved=false,lastIdentity=null,researchView=readPreferences(),deferredState=null,previousResearchLayout=null;
 filter=researchView.filter;
+let updateNotice,sessionSettled=false;
 const dirtyForms=new Set();let submittingForm=null,dispatchToken=crypto.randomUUID();
 function hasDrafts(){return dirtyForms.size>0||Boolean(document.querySelector('.research-timer-editor:not([hidden]),.delivery-timer-editor:not([hidden])'))||workspace?.hasDrafts||setupResearch?.hasDrafts;}
 function editing(){return hasDrafts()||plannerUI?.editing||Boolean(document.querySelector('dialog[open]'));}
 function captureDrafts(){return [...dirtyForms].map(id=>{const form=document.getElementById(id);return form?{id,hidden:form.hidden,fields:[...form.elements].map(el=>({id:el.id,value:el.value,checked:el.checked,tag:el.tagName}))}:null;}).filter(Boolean);}
 function restoreDrafts(drafts){for(const draft of drafts){const form=document.getElementById(draft.id);if(!form)continue;form.hidden=draft.hidden;draft.fields.forEach((entry,i)=>{const el=entry.id?document.getElementById(entry.id):form.elements[i];if(el&&el.tagName===entry.tag){el.value=entry.value;if(el.type==='checkbox')el.checked=entry.checked;}});}}
-document.addEventListener('input',event=>{const form=event.target.form||event.target.closest('form');if(form?.id&&!['start-research','sale','guide-research-form'].includes(form.id))dirtyForms.add(form.id);});
-document.addEventListener('change',event=>{const form=event.target.form||event.target.closest('form');if(form?.id&&!['start-research','sale','guide-research-form'].includes(form.id))dirtyForms.add(form.id);});
+document.addEventListener('input',event=>{const form=event.target.form||event.target.closest('form');if(event.target.id!=='easy-department'&&form?.id&&!['start-research','sale','guide-research-form'].includes(form.id))dirtyForms.add(form.id);});
+document.addEventListener('change',event=>{const form=event.target.form||event.target.closest('form');if(event.target.id!=='easy-department'&&form?.id&&!['start-research','sale','guide-research-form'].includes(form.id))dirtyForms.add(form.id);});
 document.addEventListener('submit',event=>{submittingForm=event.target.id;dirtyForms.delete(submittingForm);queueMicrotask(()=>submittingForm=null);},true);
 function receiveIncoming(next,context={}){
  const identity=persistence.user?.id??null,switching=identity!==lastIdentity;
@@ -44,15 +52,25 @@ function receiveIncoming(next,context={}){
  if(action==='ignore'){deferredState=null;$('#remote-update').hidden=true;return;}
  if(action==='defer'){deferredState=next;$('#remote-update').hidden=false;return;}
  if(switching)plannerUI?.identityChanged();plannerUI?.existingAccount(next);
- state=next;deferredState=null;$('#remote-update').hidden=true;if(switching){dirtyForms.clear();lastIdentity=identity;setupResearch.reset();}document.querySelector('#finish-session-dialog')?.close();render();
+ state=next;deferredState=null;$('#remote-update').hidden=true;if(switching){costReview.clear();dirtyForms.clear();lastIdentity=identity;setupResearch.reset();}document.querySelector('#finish-session-dialog')?.close();render();
 }
-const persistence=createPersistence({validate,empty:()=>defaults(DATA.tasks),onChange:receiveIncoming,onStatus:()=>{accountUI?.render();plannerUI?.syncStatus();}});
+const syncBoardTools=installBoardTools(clearResearchFilters);
+const costReview=createCostReview({getState:()=>state,getTasks:()=>tasksFor(state,DATA),money,esc,inspect:inspectResearch});
+function syncFeedback(){
+ if(!accountUI)return;
+ const draft=hasDrafts()||Boolean(plannerUI?.dirty);
+ showSaveFeedback(saveFeedback(persistence,{storageOk,stale:Boolean(deferredState),draft,settled:sessionSettled}));
+ if(sessionSettled&&storageOk&&!persistence.locked&&!persistence.detail){
+  updateNotice?.consider(state,{settled:true});
+ }
+}
+const persistence=createPersistence({validate,empty:()=>defaults(DATA.tasks),onChange:receiveIncoming,onStatus:()=>{accountUI?.render();plannerUI?.syncStatus();syncFeedback();}});
 try{state=persistence.load();}catch{storageOk=false;}
 function toast(message,error=false){if(error){$('#persistent-error span').textContent=message;$('#persistent-error').hidden=false;return;}$('#toast').textContent=message;$('#toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').hidden=true,6500);}
 const planStatus=document.createElement('p');planStatus.id='forecast-status';planStatus.className='muted';planStatus.setAttribute('role','status');document.querySelector('#today .section-heading').after(planStatus);
 const forecastController=createForecastController({data:DATA,onChange:view=>{
  workspace?.onForecastChange(view);
- planStatus.textContent=view.pending?'Updating plan…':view.error?'Could not update the plan. Your recorded HQ is safe.':'';
+ planStatus.textContent=view.pending?'':view.error?'Could not update the plan. Your recorded HQ is safe.':'';
  if(!view.pending&&!view.error){if(!editing())render();else document.documentElement.dataset.planDeferred='true';}
 }});
 function requestForecast(visit=workspace?.forecastContext??null){return forecastController.request(state,Date.now(),persistence.user?.id||'guest',visit).catch(error=>{planStatus.textContent='Could not update the plan. '+error.message;return null;});}
@@ -65,11 +83,20 @@ function describeAction(next,message){
  if(added.length)return 'Dispatched '+added.map(x=>x.quantity+' '+LABELS[x.resource]).join(', ');if(removed.length)return 'Collected '+money(removed.reduce((n,x)=>n+x.value,0))+' from delivery';
  if(next.cash!==state.cash)return 'Cash changed: '+money(state.cash)+' → '+money(next.cash);return message||'Planning preferences updated';
 }
+let saveFailure='';
+function failedWrite(message){
+ storageOk=false;
+ saveFailure=message;
+ syncFeedback();
+ throw Error(message);
+}
 function commit(next,message){
- let current;try{current=persistence.readRaw();}catch{storageOk=false;throw Error('Browser storage is unavailable. Your changes have not been saved.');}
- if(current){let latest;try{latest=validate(JSON.parse(current));}catch{throw Error('Saved progress could not be read. Reload or restore a backup before saving.');}if(latest.revision!==state.revision){state=latest;render();throw Error('Progress changed in another tab. Review the updated values and try again.');}}
+ let current;try{current=persistence.readRaw();}catch{failedWrite('Browser storage is unavailable. Your changes have not been saved.');}
+ if(current){let latest;try{latest=validate(JSON.parse(current));}catch{throw Error('Saved progress could not be read. Reload or restore a backup before saving.');}if(latest.revision!==state.revision){if(submittingForm)dirtyForms.add(submittingForm);deferredState=latest;$('#remote-update').hidden=false;syncFeedback();throw Error('Progress changed in another tab. Review the updated values and try again.');}}
  next=validate(next);const candidate=recordHistory(message==='Backup restored.'?{...state,history:next.history}:state,next,describeAction(next,message));candidate.revision=Date.now()+'-'+Math.random().toString(36).slice(2,9);
- try{persistence.save(candidate);}catch(error){storageOk=false;throw Error(error.message||'The browser could not save this action. Your recorded progress is unchanged.');}
+ try{persistence.save(candidate);}catch(error){if(persistence.locked)throw error;failedWrite(error.message||'The browser could not save this action. Your recorded progress is unchanged.');}
+ if(saveFailure&&$('#persistent-error span').textContent===saveFailure)$('#persistent-error').hidden=true;
+ saveFailure='';
  state=candidate;deferredState=null;$('#remote-update').hidden=true;storageOk=true;releaseUpdates?.savedForm(submittingForm);render();if(message)toast(message);return {persisted:true};
 }
 function act(fn,msg){try{return commit(fn(),msg);}catch(e){if(submittingForm)dirtyForms.add(submittingForm);toast(e.message,true);}}
@@ -82,6 +109,7 @@ function updateVisitCountdowns(){
 function captureTimers(){return ['active-research','research-in-progress','research-list','shipment','active-deliveries'].flatMap(root=>[...document.querySelectorAll('#'+root+' fieldset:not([hidden])')].map(editor=>({root,id:editor.closest('[data-research-id],[data-delivery-id]').dataset.researchId??editor.closest('[data-delivery-id]').dataset.deliveryId,research:editor.classList.contains('research-timer-editor'),values:[...editor.querySelectorAll('input')].map(el=>el.value)})));}
 function restoreTimers(drafts){for(const draft of drafts){const root=document.getElementById(draft.root),panel=root?.querySelector(draft.research?'[data-research-id="'+draft.id+'"]':'[data-delivery-id="'+draft.id+'"]');const editor=panel?.querySelector('fieldset');if(!editor)continue;editor.hidden=false;panel.querySelector('[aria-expanded]')?.setAttribute('aria-expanded','true');editor.querySelectorAll('input').forEach((el,i)=>el.value=draft.values[i]);}}
 let lastTimerPower=null;
+let cachedBoard=null;
 function updateTimers(){
  requestForecast();if(document.documentElement.dataset.planDeferred==='true'&&!editing()){delete document.documentElement.dataset.planDeferred;render();return;}
  updateVisitCountdowns();const now=Date.now(),tasks=tasksFor(state,DATA),power=researchPowerUsed(state,tasks,now);
@@ -90,10 +118,10 @@ function updateTimers(){
  if(detail){const active=tasks.filter(t=>state.status[t.id]?.state==='active');detail.textContent=`${active.filter(t=>state.status[t.id].end>now).length} running · ${power} in use${active.some(t=>state.status[t.id].end<=now)?' · completion to confirm':''}`;}
  if($('#research-power-used'))$('#research-power-used').textContent=`${power} / ${state.power} power in use`;
  if(lastTimerPower!==power){
-  if(filter==='ready'&&!hasDrafts()&&!document.activeElement?.closest('#research-list'))renderResearch(tasks);
+  if(!hasDrafts()&&!document.activeElement?.closest('#research-list'))renderResearch(tasks);
   renderResearchStartDetails();lastTimerPower=power;
  }
- $$('[data-start]').forEach(button=>{const task=tasks.find(t=>t.id===Number(button.dataset.start));if(!task)return;const why=blocked(task,state,tasks,now);button.disabled=why.length>0;const hint=button.parentElement.querySelector('[data-research-blocker]');if(hint)hint.textContent=why.length?why.join(' · '):'Ready with your recorded stock';});
+ if(cachedBoard?.used!==power)$$('[data-start]').forEach(button=>{const task=tasks.find(t=>t.id===Number(button.dataset.start));if(!task)return;const why=blocked(task,state,tasks,now);button.disabled=why.length>0;const hint=button.parentElement.querySelector('[data-research-blocker]');if(hint)hint.textContent=why.length?why.join(' · '):'Ready with your recorded stock';});
  $$('[data-timer-end]').forEach(el=>{
   const end=Number(el.dataset.timerEnd),minutes=Math.max(0,Math.ceil((end-now)/60000)),research=el.dataset.timerKind==='research';
   el.textContent=research?researchCountdown(end,now)+(end>now?' · Due '+date(end,true):''):end<=now?'Arrived '+date(end,true):'Due '+date(end,true)+' · '+Math.floor(minutes/60)+'h '+String(minutes%60).padStart(2,'0')+'m remaining';
@@ -103,7 +131,7 @@ function updateTimers(){
 function render(){
  const drafts=captureDrafts(),timerDrafts=captureTimers();requestForecast();
  const tasks=tasksFor(state,DATA),now=Date.now(),m=metrics(state,DATA.wiki),view=forecastController.view(),f=view.identity===(persistence.user?.id||'guest')&&view.result?view.result:{rows:[],finished:false,finish:null,metrics:m,needsSetup:state.setupComplete===false||nextVisit(state)===null},row=f.rows[0],nxt=nextVisit(state,now),ids=goalIds(state,tasks);
- $('#today-date').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:state.timezone,day:'numeric',month:'long',year:'numeric'}).format(new Date(now));accountUI?.render();if(!storageOk)$('#save-status').textContent='Storage unavailable — export a backup';$('#timezone-label').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:state.timezone,timeZoneName:'short'}).formatToParts(now).find(part=>part.type==='timeZoneName')?.value||state.timezone;$('#timezone-label').title=state.timezone;$('#undo').disabled=!state.history?.length;
+ $('#today-date').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:state.timezone,day:'numeric',month:'long',year:'numeric'}).format(new Date(now));accountUI?.render();$('#timezone-label').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:state.timezone,timeZoneName:'short'}).formatToParts(now).find(part=>part.type==='timeZoneName')?.value||state.timezone;$('#timezone-label').title=state.timezone;$('#undo').disabled=!state.history?.length;
  $('#next-time').textContent=date(nxt);$('#next-visit-countdown').dataset.visitTime=nxt??'';$('#hero-detail').textContent=row?.starts.length?`${row.starts.length} research ${row.starts.length===1?'start':'starts'} planned within ${state.visitMinutes??5} minutes, plus your HQ check-in.`:f.finished&&!f.rows.length?'Your selected goal is already complete. Choose another goal to keep planning.':'A collection, recovery and production check-in. Research starts when stock and cash allow.';
  const lastSession=state.session.completed.at(-1);
  $('#session-status').textContent=nxt<=now?'Due · waiting for you to finish':'Scheduled · completion required';
@@ -111,16 +139,23 @@ function render(){
  $('#finish-session-top').dataset.finishSession=nxt;
  $('#extra-checkin').hidden=!(state.setupComplete&&nxt>Date.now());
  $('#session-completion-note').textContent='Record what you did in the controls below, then mark this session finished. '+(lastSession?'Last confirmed '+date(lastSession.finishedAt,true)+'.':'The current session stays here until you confirm it.');
- $('#goal').innerHTML=`<option value="all">Complete all ${tasks.length} research items</option><option value="cash">Reach a cash balance</option><option value="resource">Build a resource stockpile</option>`+productGoals(tasks).map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');const legacyGoal=!['all','cash','resource',...productGoals(tasks).map(t=>String(t.id))].includes(state.goal);if(legacyGoal)$('#goal').insertAdjacentHTML('afterbegin',`<option value="${esc(state.goal)}" disabled hidden>Choose a product or goal</option>`);$('#legacy-goal-note').hidden=!legacyGoal;$('#goal').value=state.goal;$('#target-wrap').hidden=!['cash','resource'].includes(state.goal);$('#target').value=state.target;$('#goal-resource').innerHTML=LABELS.map((n,i)=>`<option value="${i}">${n}</option>`).join('');$('#goal-resource').value=state.goalResource;$('#goal-resource').hidden=state.goal!=='resource';
+ $('#goal').innerHTML=`<option value="all">All research (${tasks.length} items)</option><option value="cash">Reach a cash balance</option><option value="resource">Build a resource stockpile</option>`+productGoals(tasks).map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');const legacyGoal=!['all','cash','resource',...productGoals(tasks).map(t=>String(t.id))].includes(state.goal);if(legacyGoal)$('#goal').insertAdjacentHTML('afterbegin',`<option value="${esc(state.goal)}" disabled hidden>Choose a product or goal</option>`);$('#legacy-goal-note').hidden=!legacyGoal;$('#goal').value=state.goal;$('#target-wrap').hidden=!['cash','resource'].includes(state.goal);$('#target').value=state.target;$('#goal-resource').innerHTML=LABELS.map((n,i)=>`<option value="${i}">${n}</option>`).join('');$('#goal-resource').value=state.goalResource;$('#goal-resource').hidden=state.goal!=='resource';
  const progress=goalProgress(state,tasks),goalName=state.goal==='all'?'All research':state.goal==='cash'?'Cash target':state.goal==='resource'?LABELS[state.goalResource]+' target':tasks.find(t=>String(t.id)===state.goal)?.name||'Research goal';
  $('#goal-progress').innerHTML='<div class="goal-heading"><div><span class="eyebrow">YOUR GOAL</span><h3>'+esc(goalName)+'</h3></div><strong>'+Math.round(progress.percent)+'%</strong></div><progress max="100" value="'+progress.percent+'" aria-label="'+esc(goalName)+' progress"></progress>'+(progress.kind==='research'?'<p>'+progress.done+' / '+progress.total+' completed · '+progress.active+' active · '+progress.todo+' not started</p><div class="goal-shortages"><div><span class="muted">Cash shortfall now</span><strong>'+money(progress.cashShortfall)+'</strong></div><div><span class="muted">Resource shortfalls now</span><div>'+resourceMarkup(progress.resourceShortfalls)+'</div></div></div><details><summary>Remaining purchase totals</summary><p>'+money(progress.cash)+' · '+resourceMarkup(progress.resources)+'</p><p class="hint">Unstarted research only. Shared prerequisites count once; active research has already been paid for.</p></details>':'<p>'+num(progress.current)+' / '+num(progress.target)+' · '+num(progress.shortfall)+' still needed</p>')+'<p class="hint">Current-balance estimate'+(progress.kind==='research'?' · protects your cash reserve':'')+'. Pending delivery income: '+money(progress.pendingIncome)+' (available only after collection). Forecast dates are estimates.</p>';
  const remaining=tasks.filter(t=>ids.has(t.id)&&state.status[t.id].state==='todo');$('#goal-needs').textContent=state.goal==='cash'?`Need ${money(Math.max(0,state.target-state.cash))} more cash.`:state.goal==='resource'?`Need ${num(Math.max(0,state.target-state.res[state.goalResource]))} more ${LABELS[state.goalResource]}.`:`Remaining research costs: ${money(remaining.reduce((n,t)=>n+t.cost,0))} · ${resourceText(KEYS.map((_,i)=>remaining.reduce((n,t)=>n+t.res[i],0)))}`;
- $('#eta').textContent=view.pending?'Updating plan…':view.error?'Estimate unavailable':f.finished?(f.rows.length?`Estimated ${date(f.finish,true)}`:'Goal reached ✓'):'No finish within 160 visits';
+ const conditional=f.rows.some(r=>r.delivery?.recovery);
+ $('#eta').textContent=view.pending?'Updating plan…':view.error?'Estimate unavailable':f.finished?(f.rows.length?`${conditional?'With fuel replacement ·':'Estimated'} ${date(f.finish,true)}`:'Goal reached ✓'):'No finish within 160 visits';
  const done=tasks.filter(t=>state.status[t.id].state==='done').length,active=tasks.filter(t=>state.status[t.id].state==='active'),power=researchPowerUsed(state,tasks,now),used=state.res.reduce((a,b)=>a+b,0);
+ const completion=$('#all-research-complete');
+ completion.hidden=!tasks.length||done!==tasks.length;
+ const finishedCatalogue=!completion.hidden&&state.goal==='all';
+ $('#eta').hidden=finishedCatalogue;
+ $('#estimate-caption').textContent=finishedCatalogue?'You can still manage deliveries or choose a cash or stockpile goal.':'Estimated plan · includes visit time, reserve and uptime';
+ if(!completion.hidden)completion.querySelector('span').textContent=done+' / '+tasks.length;
  $('#stats').innerHTML=`<div class="stat"><span>RESEARCH COMPLETED</span><strong>${done} <small>/ ${tasks.length}</small></strong><div class="progress"><i style="width:${done/tasks.length*100}%"></i></div></div><div class="stat cash-stat"><span>AVAILABLE CASH</span><strong>${money(state.cash)}</strong><div class="cash-balance-footer"><small>${money(state.reserve)} protected reserve</small><button id="edit-cash" type="button" class="small-button" aria-expanded="false" aria-controls="cash-editor">Edit cash</button></div><form id="cash-editor" hidden><label for="current-cash">Current cash (USD)</label><input id="current-cash" type="number" min="0" step="0.01" required value="${state.cash}"><div class="cash-actions"><button class="small-button" type="submit">Save cash</button><button class="small-button" type="button" id="cancel-cash">Cancel</button></div><small>Enter your actual balance after purchases.</small></form></div><div class="stat"><span>RESEARCH POWER</span><strong data-power-free>${Math.max(0,state.power-power)} <small>/ ${state.power} free</small></strong><small data-power-detail>${active.filter(t=>state.status[t.id].end>now).length} running · ${power} in use${active.some(t=>state.status[t.id].end<=now)?' · completion to confirm':''}</small></div><div class="stat"><span>STORAGE USED</span><strong>${num(used)} <small>/ ${m.capacity}</small></strong><small>${num(Math.max(0,m.capacity-used))} space available</small></div>`;
  const starts=row?.starts.map(id=>tasks.find(x=>x.id===id))||[],assign=row?.assign||state.assign;
- $('#checklist').innerHTML=`<li><strong>Recover your staff</strong><p>Send injured staff to Infirmary; return recovered staff to their departments. Update unavailable counts.</p></li><li><strong>Collect and check stock</strong><p>${row?.collected?`Collect ${money(row.collected)} from deliveries. `:''}Confirm completed research and enter actual balances after any raids.</p></li><li><strong>${starts.length?'Start research':'Hold for the next research window'}</strong><p>${starts.length?`${starts.length} starts · ${money(starts.reduce((n,t)=>n+t.cost,0))}. Follow the research order in your check-in, including short follow-ups.`:'Let resources and cash build. Check the research board for the exact blockers.'}</p></li><li><strong>Dispatch & assign Operations</strong><p>${plannedDelivery(row)?'Send '+plannedDeliveryText(row,money)+'. ':'No delivery suggested. '}Assign CM / PM / Fuel / E: <b>${assign.join(' / ')}</b>.</p></li>`;
- const notices=[];if(used>m.capacity)notices.push('Recorded stock exceeds calculated storage. Check staff or use the storage override.');if(power>state.power)notices.push('Recorded active research exceeds your current power. Correct completed research or power.');if(state.cash<state.reserve)notices.push('Cash is below your replacement reserve. Prioritize a delivery before new research.');if(AREAS.some(area=>(state.unavailable[area]||0)>0))notices.push('Some staff are unavailable. Production and capacity estimates have been reduced.');const storageNotice=storageWarning(row,used,m.capacity,now,time=>date(time,false,true));if(storageNotice)notices.push(storageNotice);if(state.goal==='resource'&&state.target>m.capacity)notices.push('Your stockpile target exceeds total storage. Increase Logistics capacity or lower the target.');
+ $('#checklist').innerHTML=`<li><strong>Recover your staff</strong><p>Send injured staff to Infirmary; return recovered staff to their departments. Update unavailable counts.</p></li><li><strong>Collect and check stock</strong><p>${row?.collected?`Collect ${money(row.collected)} from deliveries. `:''}Confirm completed research and enter actual balances after any raids.</p></li><li><strong>${starts.length?'Start research':'Hold for the next research window'}</strong><p>${starts.length?`${starts.length} starts · ${money(starts.reduce((n,t)=>n+t.cost,0))}. Follow the research order in your check-in, including short follow-ups.`:row?.delivery?.recovery?'Choose a way to cover the cash shortage before your next visit.':'Let resources and cash build. Check the research board for the exact blockers.'}</p></li><li><strong>Dispatch & assign Operations</strong><p>${plannedDelivery(row)?(row.delivery?.recovery?'Optional sale · ':'Send ')+plannedDeliveryText(row,money)+'. ':'No delivery suggested. '}Assign CM / PM / Fuel / E: <b>${assign.join(' / ')}</b>.</p></li>`;
+ const notices=[];if(used>m.capacity)notices.push('Recorded stock exceeds calculated storage. Check staff or use the storage override.');if(power>state.power)notices.push('Recorded active research exceeds your current power. Correct completed research or power.');if(state.cash<state.reserve)notices.push('Cash is below your replacement reserve. Prioritize a delivery before new research.');if(AREAS.some(area=>(state.unavailable[area]||0)>0))notices.push('Some staff are unavailable. Production and capacity estimates have been reduced.');const storageNotice=view.current&&row?.delivery?.recovery?replenishmentText(row.delivery):storageWarning(row,used,m.capacity,now,time=>date(time,false,true));if(storageNotice)notices.push(storageNotice);if(state.goal==='resource'&&state.target>m.capacity)notices.push('Your stockpile target exceeds total storage. Increase Logistics capacity or lower the target.');
  $('#attention').innerHTML=(notices.length?notices.map(n=>`<div class="attention-item">${esc(n)}</div>`).join(''):'<div class="attention-item good">No urgent balance issues in your recorded HQ.</div>')+`<p class="hint">Raid chance ${state.raid===null?'not entered':state.raid+'%'} · defense win chance ${state.win===null?'not entered':state.win+'%'}. Losses and deaths vary; ${state.uptime}% uptime and ${money(state.reserve)} reserve are your planning buffers.</p>`;
  const activeMarkup=active.map(t=>researchTimerMarkup(t,now)).join('');
  $('#active-research').innerHTML=activeMarkup;
@@ -137,11 +172,11 @@ function render(){
  $('#sale-resource').innerHTML=LABELS.map((n,i)=>`<option value="${i}" ${i===2?'selected':''}>${n} (${money(DATA.wiki.sellPrices[KEYS[i]])})</option>`).join('');
  for(const k of ['power','reserve','uptime','capacity','anchor','interval','visitMinutes','productionBuffer','raid','win','timezone'])$('#'+k).value=state[k];$('#auto-capacity').checked=state.autoCapacity;$('#capacity').disabled=state.autoCapacity;
  const ranks=Object.keys(DATA.wiki.staff).reverse();$('#staff-total').textContent=AREAS.reduce((n,a)=>n+Object.values(state.staff[a]).reduce((a,b)=>a+b,0),0)+' staff';
- $('#staff-table').innerHTML='<thead><tr><th>Department</th>'+ranks.map(r=>`<th>${r}</th>`).join('')+'<th>Unavailable</th></tr></thead><tbody>'+AREAS.map(a=>`<tr><td>${a}</td>${ranks.map(r=>`<td><input type="number" min="0" max="1000" step="1" value="${state.staff[a][r]||0}" data-area="${a}" data-rank="${r}" aria-label="${a} ${r}"></td>`).join('')}<td><input type="number" min="0" value="${state.unavailable[a]}" data-unavailable="${a}" aria-label="${a} unavailable"></td></tr>`).join('')+'</tbody>';
- $('#allocation-fields').innerHTML=LABELS.map((n,i)=>`<label>${n}<input id="assign-${i}" type="number" min="0" step="1" value="${state.assign[i]}"></label>`).join('');
+ $('#staff-table').innerHTML=staffTable(state,ranks);
+ $('#allocation-fields').innerHTML=LABELS.map((n,i)=>`<label>${n}<input id="assign-${i}" type="number" inputmode="numeric" min="0" max="1000" required step="1" value="${state.assign[i]}"></label>`).join('');
  renderResearch(tasks);
  setupResearch.sync();
- $('#timeline').innerHTML=f.rows.slice(0,full?160:8).map((r,i)=>`<article class="session-row ${i===0?'current-session-row':''}"><div class="session-date"><strong>${date(r.scheduledTime,true)}</strong><small>${i===0?'Current session · confirm to advance':'Upcoming visit '+i}</small><span class="visit-countdown" ${i===0?'data-current-session':''} data-visit-time="${r.scheduledTime}"></span></div><div class="session-content"><h3>${r.starts.length?r.starts.length===1?esc(tasks.find(x=>x.id===r.starts[0]).name):r.starts.length+' research starts in order':'Routine HQ check-in'}</h3><p>${r.completes.length?`Finish or confirm ${r.completes.length} research during this visit. `:''}${r.collected?`Collect ${money(r.collected)}. `:''}${plannedDelivery(r)?'Send '+plannedDeliveryText(r,money)+'. ':''}</p>${r.researchSteps?.length?`<details class="forecast-steps"><summary>Research order &amp; follow-ups · ${r.visitMinutes} minute visit</summary><ol>${r.researchSteps.map(step=>`<li><strong>${esc(tasks.find(t=>t.id===step.id).name)}</strong><span>${plannedStartText(step,r.time)}</span></li>`).join('')}</ol></details>`:''}${r.scheduleWarnings?.length?'<p class="hint">'+r.scheduleWarnings.map(esc).join(' ')+'</p>':''}${r.delivery?.replenishment?'<p class="hint">'+replenishmentText(r.delivery)+'</p>':''}<p>Operations CM / PM / Fuel / E: <b>${r.assign.join(' / ')}</b></p>${r.productionBuffer?.extra?'<p class="hint">'+productionBufferText(r.productionBuffer)+'</p>':''}<span class="tag">Projected after actions: ${money(r.after.cash)} · ${resourceText(r.after.res)}</span>${i===0?`<div class="session-finish-inline"><button type="button" class="small-button" data-finish-session="${nxt}">Mark session finished</button></div>`:''}</div></article>`).join('')+(f.rows.length>8&&!full?`<p class="hint">Showing 8 of ${f.rows.length} forecast visits. Use “Show full forecast” for the entire plan.</p>`:'')+(!f.finished?'<p class="notice">This goal does not finish in the forecast window. Check staffing, delivery capacity, power, reserve and storage. The planner compares several schedules and shows the best it finds. Completion is an estimate; raids and HQ changes can affect it.</p>':'');
+ $('#timeline').innerHTML=f.rows.slice(0,full?160:8).map((r,i)=>`<article class="session-row ${i===0?'current-session-row':''}"><div class="session-date"><strong>${date(r.scheduledTime,true)}</strong><small>${i===0?'Current session · confirm to advance':'Upcoming visit '+i}</small><span class="visit-countdown" ${i===0?'data-current-session':''} data-visit-time="${r.scheduledTime}"></span></div><div class="session-content"><h3>${r.starts.length?r.starts.length===1?esc(tasks.find(x=>x.id===r.starts[0]).name):r.starts.length+' research starts in order':'Routine HQ check-in'}</h3><p>${r.completes.length?`Finish or confirm ${r.completes.length} research during this visit. `:''}${r.collected?`Collect ${money(r.collected)}. `:''}${plannedDelivery(r)?(r.delivery?.recovery?'Optional sale · ':'Send ')+plannedDeliveryText(r,money)+'. ':''}</p>${r.researchSteps?.length?`<details class="forecast-steps"><summary>Research order &amp; follow-ups · ${r.visitMinutes} minute visit</summary><ol>${r.researchSteps.map(step=>`<li><strong>${esc(tasks.find(t=>t.id===step.id).name)}</strong><span>${plannedStartText(step,r.time)}</span></li>`).join('')}</ol></details>`:''}${r.scheduleWarnings?.length?'<p class="hint">'+r.scheduleWarnings.map(esc).join(' ')+'</p>':''}${r.delivery?.replenishment||r.delivery?.recovery?'<p class="hint">'+replenishmentText(r.delivery)+'</p>':''}<p>Operations CM / PM / Fuel / E: <b>${r.assign.join(' / ')}</b></p>${r.productionBuffer?.extra?'<p class="hint">'+productionBufferText(r.productionBuffer)+'</p>':''}<span class="tag">Projected after actions: ${money(r.after.cash)} · ${resourceText(r.after.res)}</span>${i===0?`<div class="session-finish-inline"><button type="button" class="small-button" data-finish-session="${nxt}">Mark session finished</button></div>`:''}</div></article>`).join('')+(f.rows.length>8&&!full?`<p class="hint">Showing 8 of ${f.rows.length} forecast visits. Use “Show full forecast” for the entire plan.</p>`:'')+(!f.finished?'<p class="notice">This goal does not finish in the forecast window. Check staffing, delivery capacity, power, reserve and storage. The planner compares several schedules and shows the best it finds. Completion is an estimate; raids and HQ changes can affect it.</p>':'');
  if(!f.rows.length)$('#timeline').innerHTML=`<article class="session-row current-session-row"><div class="session-date"><strong>${date(nxt,true)}</strong><small>Current session</small><span class="visit-countdown" data-current-session data-visit-time="${nxt}"></span></div><div class="session-content"><h3>Goal reached — finish your HQ check-in</h3><p>Confirm this session after recording what you did.</p><button type="button" class="small-button" data-finish-session="${nxt}">Mark session finished</button></div></article>`;
  $('#show-all').textContent=full?'Show next 8 visits':'Show full forecast';
  $('#history-list').innerHTML=(state.history||[]).slice().reverse().map(entry=>`<article class="history-entry"><div><strong>${esc(entry.label)}</strong><small>${date(entry.at)}</small></div><button type="button" class="small-button" data-restore-history="${esc(entry.id)}">Restore before this</button></article>`).join('')||'<p class="hint">Your next saved change will appear here.</p>';
@@ -153,10 +188,13 @@ function render(){
  }
  $$('[data-finish-session]').forEach(b=>b.disabled=Boolean(f.needsSetup));
  $('#guide').dataset.setupComplete=String(state.setupComplete);
+ $('#start-setup').hidden=!f.needsSetup;
+ $('#finish-session-top').hidden=Boolean(f.needsSetup);
+ $('#today').classList.toggle('needs-setup',Boolean(f.needsSetup));
  $('#setup-progress').textContent=state.setupComplete?'Setup complete. You can change your HQ details at any time.':'Your HQ starts empty. Save your details below, then finish setup.';
  $('#finish-setup').textContent=state.setupComplete?'Update setup & rebuild plan':'Finish setup & create my plan';
  updateVisitCountdowns();
- restoreDrafts(drafts);restoreTimers(timerDrafts);plannerUI?.sync();dailyUI?.sync();
+ restoreDrafts(drafts);restoreTimers(timerDrafts);plannerUI?.sync();dailyUI?.sync();syncFeedback();
 }
 function deliveryCard(ship,now){const minutes=Math.max(0,Math.ceil((ship.end-now)/60000));return `<div class="shipment" data-delivery-id="${ship.id}"><div class="delivery-heading"><strong>${resourceMarkup(KEYS.map((_,i)=>i===ship.resource?ship.quantity:0))}</strong><span class="badge ${ship.end<=now?'':'active'}">${ship.end<=now?'READY TO COLLECT':'IN TRANSIT'}</span></div><p class="hint">${ship.staffIds.length} delivery staff assigned</p><p class="delivery-payout">Payout: <b>${money(ship.value)}</b></p><p class="muted" data-timer-end="${ship.end}" data-timer-kind="delivery">${ship.end<=now?'Arrived '+date(ship.end,true):`Due ${date(ship.end,true)} · ${Math.floor(minutes/60)}h ${String(minutes%60).padStart(2,'0')}m remaining`}</p><button type="button" data-collect class="small-button" ${ship.end>now?'disabled':''}>Record payment collected</button><button type="button" data-edit-delivery-time class="small-button" aria-expanded="false">Edit remaining time</button><fieldset class="delivery-timer-editor" hidden><legend>Time remaining from now</legend><div class="timer-fields"><label>Hours<input type="number" data-timer-hours min="0" max="8760" step="1" required value="${Math.floor(minutes/60)}"></label><label>Minutes<input type="number" data-timer-minutes min="0" max="59" step="1" required value="${minutes%60}"></label></div><div class="cash-actions"><button type="button" data-save-delivery-time class="small-button">Save time</button><button type="button" data-cancel-delivery-time class="small-button">Cancel</button></div><p class="hint">Set 0 hours and 0 minutes if it has arrived, then record payment collected.</p></fieldset></div>`;}
 function researchTimerMarkup(t,now=Date.now(),heading=true){
@@ -179,15 +217,41 @@ function renderResearchStartDetails(){
 }
 function researchDuration(t){return durationLabel(t.hours);}
 function renderResearch(tasks){
+ const layout=researchView.layout, used=researchPowerUsed(state,tasks);
+ const signature=JSON.stringify([layout,used,filter,$('#research-sort').value,$('#search').value,$('#research-source').value]);
+ if(cachedBoard?.state===state&&cachedBoard.signature===signature)return;
+ const list=$('#research-list');
+ const focused=document.activeElement?.closest('[data-research-card]');
+ const focusKey=focused?.dataset.researchCard;
+ const control=focused&&[...focused.querySelectorAll('button,summary,input,select')].indexOf(document.activeElement);
+ const reuse=cachedBoard?.state===state&&cachedBoard.layout===layout&&cachedBoard.used===used;
+ const nodes=reuse?cachedBoard.nodes:new Map();
+ cachedBoard={state,layout,used,signature,nodes};
  const timerDrafts=captureTimers();
  const query=$('#search').value.trim().toLowerCase(),category=$('#research-source').value;
- const visible=visibleResearch(tasks,state,{filter,branch:category,search:query});
+ const visible=orderResearch(visibleResearch(tasks,state,{filter,branch:category,search:query}),$('#research-sort').value);
  const expanded=previousResearchLayout==='compact'&&researchView.layout==='compact'?new Set([...document.querySelectorAll('.research-extra[open]')].map(el=>el.closest('[data-research-card]').dataset.researchCard)):new Set();previousResearchLayout=researchView.layout;
- $('#research-list').innerHTML=visible.map(t=>{const st=state.status[t.id].state,why=blocked(t,state,tasks),completed=t.deps.filter(id=>state.status[id]?.state==='done').length;
- return `<article class="research-card ${st}" data-research-card="${t.id}"><div class="card-top"><span>${esc(t.category)} · ${t.power} RP</span><span class="badge ${st}">${{todo:'NOT STARTED',active:'IN PROGRESS',done:'COMPLETED'}[st]}</span></div><h3>${esc(t.name)}</h3><span class="cost">${money(t.cost)}</span><div class="research-res">${resourceMarkup(t.res)}</div><p class="hint">Research time: ${researchDuration(t)}</p>${t.parent?`<p class="hint">Ammunition for ${esc(t.parent)}</p>`:''}<details class="research-extra" ${researchView.layout==='cards'||expanded.has(String(t.id))?'open':''}><summary>Details &amp; controls</summary><div class="card-actions">${st==='active'?researchTimerMarkup(t,Date.now(),false):''}${st==='todo'?`<button class="small-button" data-start="${t.id}" ${why.length?'disabled':''}>Record research started</button><p class="hint" data-research-blocker="${t.id}">${why.length?esc(why.join(' · ')):'Ready with your recorded stock'}</p>`:''}${t.deps.length?`<details class="catalog-prerequisites"><summary>${completed} / ${t.deps.length} prerequisites complete</summary><ul>${t.deps.map(id=>`<li class="${state.status[id]?.state==='done'?'requirement-done':''}"><span aria-hidden="true">${state.status[id]?.state==='done'?'✓':'○'}</span> ${esc(tasks.find(x=>x.id===id).name)}</li>`).join('')}</ul></details>`:''}<details class="advanced-control"><summary>Adjust recorded status</summary><label>Research status<select data-status="${t.id}"><option value="todo" ${st==='todo'?'selected':''}>Not started</option><option value="active" ${st==='active'?'selected':''}>In progress (timer from now)</option><option value="done" ${st==='done'?'selected':''}>Completed</option></select></label><p class="hint">Status correction only; stock and cash do not change. Use “Record research started” to deduct costs.</p></details></div></details></article>`;
- }).join('')||'<div class="panel research-empty"><h3>No matching research</h3><p>Try another filter, or update your recorded stock and prerequisites.</p><button type="button" class="ghost" data-clear-research>Clear filters</button> <a href="#stock">Update balances</a></div>';
+ const template=document.createElement('template');
+ const cards=visible.map(t=>{
+ if(nodes.has(t.id))return nodes.get(t.id);
+ const st=state.status[t.id].state,why=blocked(t,state,tasks),completed=t.deps.filter(id=>state.status[id]?.state==='done').length;
+ template.innerHTML=`<article class="research-card ${st}" data-research-card="${t.id}"><div class="card-top"><label class="pick"><input type="checkbox" data-pick="${t.id}" aria-label="Include ${esc(t.name)} in cost review"> <span>${esc(t.category)}</span></label><span class="power-label">${t.power} RP</span><span class="badge ${st}">${st==='todo'&&!why.length?'Ready':{todo:'Not started',active:'In progress',done:'Completed'}[st]}</span></div><h3>${esc(t.name)}</h3><span class="cost">${money(t.cost)}</span><div class="research-res">${resourceMarkup(t.res)}</div><p class="hint duration">Time · ${researchDuration(t)}</p>${t.parent?`<p class="hint">Ammunition for ${esc(t.parent)}</p>`:''}<details class="research-extra" ${researchView.layout==='cards'||expanded.has(String(t.id))?'open':''}><summary>Details${t.deps.length?' · '+completed+'/'+t.deps.length+' prerequisites':''}</summary><div class="card-actions">${st==='active'?researchTimerMarkup(t,Date.now(),false):''}${st==='todo'?`<button class="small-button" data-start="${t.id}" ${why.length?'disabled':''}>Record research started</button><p class="hint" data-research-blocker="${t.id}">${why.length?esc(why.join(' · ')):'Ready with your recorded stock'}</p>`:''}${t.deps.length?`<details class="catalog-prerequisites"><summary>${completed} / ${t.deps.length} prerequisites complete</summary><ul>${t.deps.map(id=>`<li class="${state.status[id]?.state==='done'?'requirement-done':''}"><span aria-hidden="true">${state.status[id]?.state==='done'?'✓':'○'}</span> <button type="button" class="prereq-link" data-inspect="${id}">${esc(tasks.find(x=>x.id===id).name)}</button></li>`).join('')}</ul></details>`:''}<details class="advanced-control"><summary>Adjust recorded status</summary><label>Research status<select data-status="${t.id}"><option value="todo" ${st==='todo'?'selected':''}>Not started</option><option value="active" ${st==='active'?'selected':''}>In progress (timer from now)</option><option value="done" ${st==='done'?'selected':''}>Completed</option></select></label><p class="hint">Status correction only; stock and cash do not change. Use “Record research started” to deduct costs.</p></details></div></details></article>`;
+ const node=template.content.firstElementChild;
+ nodes.set(t.id,node);
+ return node;
+ });
+ if(cards.length)list.replaceChildren(...cards);
+ else list.innerHTML='<div class="panel research-empty"><h3>No matching research</h3><p>Try another filter, or update your recorded stock and prerequisites.</p><button type="button" class="ghost" data-clear-research>Clear filters</button> <a href="#stock">Update balances</a></div>';
  document.querySelectorAll('[data-filter]').forEach(button=>{button.classList.toggle('selected',button.dataset.filter===filter);button.setAttribute('aria-pressed',String(button.dataset.filter===filter));});
- $('#research-catalog-summary').textContent=`Showing ${visible.length} of ${tasks.length} research items. All items are included in planning.`;restoreTimers(timerDrafts);
+ costReview.sync();
+ if(focusKey){
+   const replacement=nodes.get(Number(focusKey));
+   const controlNode=replacement?.querySelectorAll('button,summary,input,select')[control];
+   if(controlNode?.isConnected&&controlNode.getClientRects().length&&!controlNode.disabled)controlNode.focus({preventScroll:true});
+   else if(replacement?.isConnected){replacement.tabIndex=-1;replacement.focus({preventScroll:true})}
+   else $('#open-search').focus();
+ }
+ syncBoardTools({filter,visible:visible.length,total:tasks.length});restoreTimers(timerDrafts);
 }
 const workspace=createSessionWorkspace({getState:()=>state,commit,data:DATA,date,money,getForecast:currentForecast});
 const setupResearch=createSetupResearch({getState:()=>state,commit,data:DATA});
@@ -215,16 +279,55 @@ $('#research-start-search').oninput=renderResearchPicker;$('#research-start-item
 $('#start-research').onsubmit=e=>{e.preventDefault();const paid=$('#research-paid').checked;act(()=>{const value=$('#research-start-item').value;if(value==='')throw Error('Choose a research item first.');return start(state,Number(value),tasksFor(state,DATA),Date.now(),paid);},paid?'Research started. Recorded balances kept as entered.':'Research started. Its cost was deducted once.');};
 $('#search').oninput=()=>{researchView.search=$('#search').value;plannerUI.saveResearch({search:researchView.search});renderResearch(tasksFor(state,DATA));};$('#research-source').onchange=()=>{researchView.branch=$('#research-source').value;plannerUI.saveResearch({branch:researchView.branch});renderResearch(tasksFor(state,DATA));};$('#show-all').onclick=()=>{full=!full;render();};
 $('#research-layout').onchange=()=>{researchView.layout=$('#research-layout').value;plannerUI.saveResearch({layout:researchView.layout});renderResearch(tasksFor(state,DATA));};
-function clearResearchFilters(){filter='all';researchView={...researchView,filter:'all',branch:'all',search:''};$('#search').value='';$('#research-source').value='all';plannerUI.saveResearch({filter:'all',branch:'all',search:''});renderResearch(tasksFor(state,DATA));}
-$('#clear-research-filters').onclick=clearResearchFilters;
+function inspectResearch(id){
+ const task=DATA.tasks.find(t=>t.id===id);
+ if(!task)return;
+ if(!document.querySelector('[data-research-card="'+id+'"]'))clearResearchFilters();
+ const card=document.querySelector('[data-research-card="'+id+'"]');
+ if(!card)return;
+ card.querySelector('details').open=true;
+ card.tabIndex=-1;
+ card.focus({preventScroll:true});
+ card.scrollIntoView({block:'center',behavior:'instant'});
+}
+$('#research-list').addEventListener('click',e=>{
+ const button=e.target.closest('[data-inspect]');
+ if(button)inspectResearch(Number(button.dataset.inspect));
+});
+$('#research-sort').onchange=()=>renderResearch(tasksFor(state,DATA));
+function clearResearchFilters(keepQuery=false){
+ const search=keepQuery?$('#search').value:'';
+ $('#research-sort').value='default';
+ filter='all';
+ researchView={...researchView,filter,branch:'all',search};
+ $('#search').value=search;
+ $('#research-source').value='all';
+ plannerUI.saveResearch({filter,branch:'all',search});
+ renderResearch(tasksFor(state,DATA));
+}
+$('#clear-research-filters').onclick=()=>clearResearchFilters(true);
 $('#undo').onclick=()=>{const entry=state.history?.at(-1);if(entry)act(()=>restoreHistory(state,entry.id),'Restored the state before: '+entry.label);};
-$('#export').onclick=()=>{const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));a.href=url;a.download='brm5-hq-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+$('#export').onclick=()=>{
+ try{
+  const a=document.createElement('a'),url=URL.createObjectURL(exportBackup(state));
+  a.href=url;a.download='brm5-hq-backup-'+new Date().toISOString().slice(0,10)+'.json';
+  a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }catch(error){toast(error.message,true);}
+};
 $('#theme').value=window.HQTheme.get();
-$('#import').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>1000000)throw Error('Backup is too large.');const n=validate(JSON.parse(await file.text()));commit(n,'Backup restored.');}catch(e){toast(e.message,true);}e.target.value='';};
-document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>{$$('nav a').forEach(x=>x.classList.toggle('active',x===a));});
+$('#import').onchange=async e=>{
+ const file=e.target.files[0],previous=state;
+ if(!file)return;
+ try{
+  const next=await readBackup(file);
+  if(state!==previous)throw Error('Your HQ changed while reading the file. Review it before importing again.');
+  commit(next,'Backup restored.');
+ }catch(error){toast(error.message,true);}
+ finally{e.target.value='';}
+};
 // Recompute the date and elapsed timers each minute without overwriting unsaved form inputs.
 dailyUI=createDailyUI({getState:()=>state,data:DATA,getForecastView:()=>forecastController.view(),date,money,onCheckIn:(section,trigger)=>openFinishReview(nextVisit(state),trigger,section),onAdvanced:()=>plannerUI.open(0)});
-plannerUI=createPlannerUI({getState:()=>state,persistence,commit,adopt:next=>{state=next;deferredState=null;$('#remote-update').hidden=true;setupResearch.reset();render();},notify:toast,hasDrafts,clearDrafts:id=>{if(id)dirtyForms.delete(id);else dirtyForms.clear();},onPreferences:value=>{researchView={...value};filter=value.filter;$('#search').value=value.search;$('#research-source').value=value.branch;$('#research-layout').value=value.layout;renderResearch(tasksFor(state,DATA));dailyUI?.syncMode();}});
+plannerUI=createPlannerUI({getState:()=>state,persistence,commit,adopt:next=>{costReview.clear();state=next;deferredState=null;$('#remote-update').hidden=true;setupResearch.reset();render();},notify:toast,hasDrafts,clearDrafts:id=>{if(id)dirtyForms.delete(id);else dirtyForms.clear();},onPreferences:value=>{researchView={...value};filter=value.filter;$('#search').value=value.search;$('#research-source').value=value.branch;$('#research-layout').value=value.layout;renderResearch(tasksFor(state,DATA));dailyUI?.syncMode();}});
 setInterval(()=>{if(!document.hidden)updateTimers();},1000);
 setInterval(()=>{if(!editing()&&!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName))render();else updateTimers();},60000);
 $('#persistent-error button').onclick=()=>$('#persistent-error').hidden=true;
@@ -236,7 +339,7 @@ render();
 
 document.addEventListener('submit',e=>{if(e.target.id!=='cash-editor')return;e.preventDefault();act(()=>({...clone(state),cash:input('current-cash')}),'Cash balance updated. Your plan has been rebuilt.');});
 
-window.addEventListener('storage',e=>{if(e.key===persistence.key&&e.newValue){try{receiveIncoming(persistence.receiveStorage(e.newValue),{reason:'remote'});}catch{}}});
+window.addEventListener('storage',e=>{if(e.key===persistence.key&&e.newValue){try{receiveIncoming(persistence.receiveStorage(),{reason:'remote'});}catch{storageOk=false;}syncFeedback();}});
 
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)updateTimers();});
 
@@ -266,10 +369,27 @@ $('#finish-setup').onclick = () => {
   location.hash = '#today';
  }
 };
+document.querySelector('#startup').remove();
+installNavigation(trigger=>plannerUI.open(4,trigger));
 accountUI=createAccountUI({persistence,getState:()=>state,toast});accountUI.render();
-const updateNotice=installUpdateNotice({version:__HQ_APP_VERSION__,current:__HQ_RELEASE_ID__,onSettings:group=>plannerUI.open(group)});
-updateNotice.consider(state);
-persistence.init().then(()=>updateNotice.consider(state,{settled:true})).catch(error=>toast(error.message,true));
+updateNotice=installUpdateNotice({
+ version:__HQ_APP_VERSION__,current:__HQ_RELEASE_ID__,onSettings:group=>plannerUI.open(group),
+ blocked:()=>!storageOk||editing()||persistence.locked||persistence.pending||deferredState||persistence.detail||
+  ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)
+});
+// The form listeners can run later in the same dispatch, including on mobile.
+let pendingFeedback;
+function scheduleFeedback(){
+ if(pendingFeedback)return;
+ pendingFeedback=setTimeout(()=>{pendingFeedback=null;syncFeedback();},0);
+}
+for(const event of ['input','change','submit','click','close','focusout']){
+ document.addEventListener(event,scheduleFeedback,true);
+}
+syncFeedback();
+persistence.init().then(()=>{sessionSettled=true;syncFeedback();}).catch(error=>{
+  updateNotice=null;sessionSettled=true;syncFeedback();toast(error.message,true);
+});
 window.addEventListener('online',()=>persistence.refresh());
 window.addEventListener('focus',()=>persistence.refresh());
 setInterval(()=>{if(!document.hidden)persistence.refresh();},30000);

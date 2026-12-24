@@ -1,5 +1,8 @@
 // Pure planning decisions. Only the forecast applies these to a disposable copy of the HQ.
 export const PLANNING_POLICIES=['critical','packing','duration','unlocks','legacy'];
+// A projected balance can differ from a whole slot by a few floating-point
+// bits. Apply the stock tolerance before rounding space up to sale units.
+const wholeSlots=n=>Math.max(0,Math.ceil(n-1e-7));
 export function researchPlanner(tasks,ids){
  const childCounts=new Map(tasks.map(t=>[t.id,0]));for(const task of tasks)for(const parent of task.deps)childCounts.set(parent,(childCounts.get(parent)||0)+1);
  const byId=new Map(tasks.map(t=>[t.id,t])),children=new Map(tasks.map(t=>[t.id,[]]));
@@ -57,7 +60,26 @@ export function productionPlan(state,remaining,metrics,wiki,rank,policy){
  const missing=focus.length?Math.min(...focus.map(t=>t.res.reduce((n,c,i)=>n+Math.max(0,c-state.res[i]),0))):state.goal==='resource'?Math.max(0,state.target-state.res[state.goalResource]):0;
  const researchStock=demand.map((n,i)=>Math.min(n,Math.max(largest[i],focus.reduce((sum,t)=>sum+t.res[i],0))));
  const recovery=state.goal!=='cash'&&state.goal!=='resource'&&state.res.reduce((a,b)=>a+b,0)>=metrics.capacity-1e-7&&metrics.ops>0&&state.uptime>0?frontier.filter(t=>t.deps.every(id=>state.status[id]?.state==='done')&&t.power<=state.power&&t.res.reduce((a,b)=>a+b,0)<=metrics.capacity&&t.res.some((n,i)=>n>state.res[i]+1e-7)).map(t=>({keep:t.res,space:t.res.reduce((n,c,i)=>n+Math.max(0,c-state.res[i]),0)})):[];
- return {primary,secondary,keep,researchStock,cashNeed,recovery,spaceNeed:Math.max(0,state.res.reduce((a,b)=>a+b,0)-metrics.capacity+Math.min(missing,metrics.capacity))};
+ return {primary,secondary,keep,researchStock,cashNeed,recovery,spaceNeed:wholeSlots(state.res.reduce((a,b)=>a+b,0)-metrics.capacity+Math.min(missing,metrics.capacity))};
+}
+
+// Last resort only: no timers, deliveries, surplus or production can advance
+// this full store. Offer a conditional route, never a guaranteed replacement.
+function cashRecovery(state,remaining,metrics,wiki,capacity,hours){
+ if(!metrics.ops||!state.uptime||hours<wiki.deliveryHours||state.ships?.length||
+    Math.abs(state.res.reduce((a,b)=>a+b,0)-metrics.capacity)>1e-7||
+    Object.values(state.status).some(x=>x.state==='active'))return null;
+ const next=remaining.filter(t=>t.power<=state.power&&t.deps.every(id=>state.status[id]?.state==='done')&&
+   t.res.every((n,i)=>n<=state.res[i])).sort((a,b)=>a.cost-b.cost)[0];
+ if(!next)return null;
+ const shortfall=next.cost+state.reserve-state.cash,price=wiki.sellPrices.fuel;
+ const quantity=Math.ceil(shortfall/price);
+ if(quantity<1||quantity>capacity||quantity>state.res[2])return null;
+ const res=[...state.res];res[2]-=quantity;
+ const allocation=planAssignments({...state,res},{primary:state.res,secondary:state.res},metrics);
+ const workers=allocation.assign[2];
+ if(!workers||workers*metrics.rates[2]*hours/24*state.uptime/100<quantity)return null;
+ return {sale:{resource:2,quantity,value:quantity*price,recovery:{shortfall,workers}},allocation};
 }
 
 // Couple a Fuel sale to its replacement staffing. These are disposable forecast
@@ -68,7 +90,13 @@ export function planDispatch(state,remaining,metrics,wiki,rank,policy,capacity,h
  const afterSale=sale=>({...planningState,res:planningState.res.map((n,i)=>n-(i===sale?.resource?sale.quantity:0)),ships:[...(state.ships||[]),...(sale?[{value:sale.value}]:[])]});
  const result=sale=>{const next=afterSale(sale);return {sale,allocation:planAssignments(next,makePlan(next),metrics)};};
  const baseline=result(null);
- if(state.productionBuffer==='minimum'||state.goal==='resource'||!initial.cashNeed||capacity<=0||hours<=0||!baseline.allocation.buffer.enabled)return result(ordinary);
+ if(state.goal==='resource'||!initial.cashNeed||capacity<=0||hours<=0)return result(ordinary);
+ function fallback(){
+  if(ordinary)return result(ordinary);
+  if(!remaining.length||baseline.allocation.assign.some(Boolean))return baseline;
+  return cashRecovery(planningState,remaining,metrics,wiki,capacity,hours)??baseline;
+ }
+ if(!baseline.allocation.buffer.enabled)return fallback();
  // Worst distribution of a loss of half the assigned staff: for each resource,
  // remove those workers there first, while other resources still fill storage.
  const lossStock=(s,assign)=>{
@@ -96,7 +124,7 @@ export function planDispatch(state,remaining,metrics,wiki,rank,policy,capacity,h
   candidate.sale={...sale,replenishment:{hours,workerLoss:Math.ceil(candidate.allocation.assign.reduce((a,b)=>a+b,0)/2),fuel:stock[2],protectedFuel:Math.max(protectedStock[2],Math.min(state.res[2],initial.keep[2]))}};
   return candidate;
  }
- return result(ordinary);
+ return fallback();
 }
 
 export function chooseDelivery(state,plan,capacity,wiki){
@@ -112,7 +140,7 @@ export function chooseDelivery(state,plan,capacity,wiki){
  // Full storage can require protecting one reachable node rather than the whole chain.
  // This is an explicit delivery suggestion; recorded stock is never changed here.
  for(const target of plan.recovery||[]){
-  const options=state.res.map((stock,i)=>({resource:i,quantity:Math.min(Math.max(0,Math.floor(stock-target.keep[i]+1e-7)),capacity,Math.ceil(target.space))})).filter(x=>x.quantity>0);
+  const options=state.res.map((stock,i)=>({resource:i,quantity:Math.min(Math.max(0,Math.floor(stock-target.keep[i]+1e-7)),capacity,wholeSlots(target.space))})).filter(x=>x.quantity>0);
   options.sort((a,b)=>b.quantity-a.quantity||a.resource-b.resource);
   if(options.length){const sale=options[0];return {...sale,value:sale.quantity*wiki.sellPrices[['cm','pm','fuel','equipment'][sale.resource]]};}
  }

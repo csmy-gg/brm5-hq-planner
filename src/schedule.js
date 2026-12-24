@@ -56,7 +56,9 @@ export function nextScheduledVisit(s,after,{inclusive=false,previous=null}={}){
 }
 
 export function visitPreview(previous,next,now=Date.now(),count=4){
- const first=scheduleChange(previous,next,now),rows=[];
+ /** @type {{scheduled: number|null, warnings?: string[]}} */
+ const first=scheduleChange(previous,next,now);
+ const rows=[];
  let occurrence={time:first.scheduled,warnings:first.warnings||[]};
  for(let i=0;i<count&&occurrence.time!==null;i++){
   const time=occurrence.time;
