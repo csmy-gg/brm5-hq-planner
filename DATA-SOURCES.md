@@ -36,3 +36,21 @@ Retrieved 18 October 2026. The picker uses these bundled assets; no external map
 - 418 geographic zones examined; 418 assigned; 0 unmatched. 0 assignments used boundary tolerance.
 - Unmatched IANA locations: none. These remain available through the full searchable picker.
 - Historical source offset/label may be used only as a schematic ocean UTC aid for regions with no named zones. Regions with named zones must derive live labels/candidates from those zones.
+
+## BRM5 catalogue and test data
+
+- `src/catalog.json` records research requirements and mechanics used to estimate plans. It names the [BRM5 Headquarters community wiki](https://roblox-blackhawk-rescue-mission-5.fandom.com/wiki/Headquarters) for nominal reference values and describes uncertainty around some observed dependencies. Some entries are estimates. Check reported values against current game readings before changing them.
+- Research and ammunition fixtures under `tests/fixtures/` contain transcribed values and identifiers. For new evidence, record the source and date, game version if known, fields checked, and whether the value was observed directly or taken from a reference.
+- Individual game values, copied descriptions, a source’s selection or arrangement, and source media raise different rights questions. Record provenance at the field or fixture level before redistributing uncertain material. For copied wiki text or tables, verify the page-specific terms and attribution requirements. Fandom’s content guidance gives text and images separate treatment. [Fandom reuse guidance](https://support.fandom.com/hc/en-us/articles/360035075654-I-want-to-reuse-text-or-images-from-a-Fandom-wiki).
+
+## Fonts, artwork and third-party notices
+
+| Material | Files | Source or rights status |
+| --- | --- | --- |
+| DM Sans and Manrope | `src/fonts/*.woff2` | SIL Open Font License 1.1. Preserve the [DM Sans notice](src/fonts/DM-Sans-OFL.txt), [Manrope notice](src/fonts/Manrope-OFL.txt) and [served font notices](public/FONT-LICENSES.txt). |
+| Geographic reference data | `src/timezone-*.json`, `public/world-map.svg`, `public/world-land-outline.svg` | IANA timezone tables and Natural Earth data, documented above. Preserve the provenance. |
+| Discord logo | `public/discord.svg` | Discord brand asset. Check the [Discord branding terms](https://discord.com/branding) for the applicable use. |
+| HQ illustration and planner artwork | `public/hq-plan.svg`, `public/favicon.svg`, `public/favicon-32.png`, `public/planner-icon-128.png`, `src/symbols.js` | Confirm the author, source and reuse rights for each family before including it in a licensed distribution. The HQ illustration depicts a BRM5-inspired base. |
+| npm dependencies | `package.json`, `package-lock.json` | Distributed under their respective upstream licenses. Preserve required notices when distributing bundled dependencies. |
+
+References to the game, its developers, Roblox and account providers identify the products the planner works with. Third-party assets and marks retain their respective terms.
