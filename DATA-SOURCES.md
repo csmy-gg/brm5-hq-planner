@@ -54,3 +54,5 @@ Retrieved 18 October 2026. The picker uses these bundled assets; no external map
 | npm dependencies | `package.json`, `package-lock.json` | Distributed under their respective upstream licenses. Preserve required notices when distributing bundled dependencies. |
 
 References to the game, its developers, Roblox and account providers identify the products the planner works with. Third-party assets and marks retain their respective terms.
+
+See [license scope and third-party notices](THIRD-PARTY-NOTICES.md) for files outside the MIT grant and outstanding clearance. The [runtime dependency notices](public/THIRD-PARTY-NOTICES.txt) accompany the static build.

@@ -8,4 +8,4 @@ For a bug report, include the app version, browser, expected behavior, and steps
 - Run `npm test`, `npm run check:release` and `npm run build`. Describe the checks you ran, and include steps for reviewing any visible behavior change.
 - Follow the [project release instructions](AGENTS.md). Keep a patch focused and list any user-facing changes in the changelog when preparing a release.
 
-A license decision is pending. Discuss substantial code or asset contributions with the maintainer first so ownership and contribution terms are clear.
+First-party contributions are accepted under [MIT](LICENSE). Submit only what you have permission to contribute. Keep third-party material separately attributed and review the [license scope and third-party notices](THIRD-PARTY-NOTICES.md) before adding it. Discuss substantial or mixed-source contributions with the maintainer first.

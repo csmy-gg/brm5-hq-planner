@@ -37,4 +37,4 @@ See [contribution guidance](CONTRIBUTING.md) for reporting issues, verifying dat
 
 ## Rights
 
-A project-wide open-source license has not been approved. See [Data sources and asset notices](DATA-SOURCES.md) for third-party materials and their applicable terms. Built with assistance from ChatGPT and OpenAI Codex.
+First-party code and documentation are available under the [MIT License](LICENSE). See [license scope and third-party notices](THIRD-PARTY-NOTICES.md) for exclusions, separate terms and assets awaiting clearance. Built with assistance from ChatGPT and OpenAI Codex.
