@@ -39,18 +39,29 @@ Retrieved 18 October 2026. The picker uses these bundled assets; no external map
 
 ## BRM5 catalogue and test data
 
-- `src/catalog.json` records research requirements and mechanics used to estimate plans. It names the [BRM5 Headquarters community wiki](https://roblox-blackhawk-rescue-mission-5.fandom.com/wiki/Headquarters) for nominal reference values and describes uncertainty around some observed dependencies. Some entries are estimates. Check reported values against current game readings before changing them.
-- Research and ammunition fixtures under `tests/fixtures/` contain transcribed values and identifiers. For new evidence, record the source and date, game version if known, fields checked, and whether the value was observed directly or taken from a reference.
-- Individual game values, copied descriptions, a source’s selection or arrangement, and source media raise different rights questions. Record provenance at the field or fixture level before redistributing uncertain material. For copied wiki text or tables, verify the page-specific terms and attribution requirements. Fandom’s content guidance gives text and images separate treatment. [Fandom reuse guidance](https://support.fandom.com/hc/en-us/articles/360035075654-I-want-to-reuse-text-or-images-from-a-Fandom-wiki).
+Evidence recorded on 26 December 2026. A match verifies provenance or consistency with a recorded observation. It does not establish that the current game uses the same values.
+
+| Catalogue group | Verified evidence | Coverage and limits |
+| --- | --- | --- |
+| Staff, prices and payment delay | BRM5 community wiki [Headquarters contributors and page history](https://roblox-blackhawk-rescue-mission-5.fandom.com/wiki/Headquarters?action=history), [historical revision 43266](https://roblox-blackhawk-rescue-mission-5.fandom.com/wiki/Headquarters?oldid=43266) dated 25 September, and [revision 50424](https://roblox-blackhawk-rescue-mission-5.fandom.com/wiki/Headquarters?oldid=50424) dated 16 December. | The two revisions match 120 staff figures, four sale prices and the six-hour delivery delay stored in [the catalogue](src/catalog.json). The planner converts the tables to JSON keyed by rank and uses a conservative delivery capacity derived from the published efficiency, which is a planner assumption. |
+| 68 Manufacturing entries | [October 28 transcription](tests/fixtures/manufacturing-2026-10-28.json), [November 4 panels](tests/fixtures/research-panels-2026-11-04.json), [November 13 panels](tests/fixtures/research-panels-2026-11-13.json), and [December duration corrections](CHANGELOG.md). | The catalogue matches the recorded cash, resource, power and duration values after the dated overrides. The original video and panel captures could not be replayed from the public repo. |
+| Three product entries for ammunition | [November 27 fixture](tests/fixtures/ammunition-2026-11-27.json) and [maintenance commit](https://github.com/csmy-gg/brm5-hq-planner/commit/c7e19736190e8064e6c55db47dd74d55528d10a5). | Recorded costs, power and durations match. The fixture contains no prerequisite graph. |
+| 20 Education entries and five other Products | [Catalogue](src/catalog.json), prior app history and the cited wiki. | These 25 entries lack a dated cost fixture in the repository. The fixture tests do not establish independent provenance or current in-game accuracy for these rows. |
+| Prerequisites and stable IDs | [Catalogue](src/catalog.json) and [ID fixture](tests/catalog-ids.json). The caution fields describe wiki-derived and observed dependencies. | Cost fixtures do not verify prerequisite relationships. In particular, IDs 137, 138 and 140 identify an academic subset carried over from the wiki. Capture dated game evidence before declaring the remaining dependencies verified. |
+
+### Wiki attribution and release scope
+
+The nominal staff and economy figures are adapted from the Headquarters article by contributors to the Blackhawk Rescue Mission 5 community wiki. The [site metadata API](https://roblox-blackhawk-rescue-mission-5.fandom.com/api.php?action=query&meta=siteinfo&siprop=rightsinfo&format=json) reports CC BY-SA and points to [Fandom’s licensing policy](https://www.fandom.com/licensing). The article’s human-readable page returned HTTP 403, so its footer and page-specific exceptions could not be checked. Fandom treats text and media separately. See [Fandom reuse guidance](https://support.fandom.com/hc/en-us/articles/360035075654-I-want-to-reuse-text-or-images-from-a-Fandom-wiki).
+
+The catalogue and fixtures remain outside the project's MIT grant. Before packaging them for broader redistribution, confirm applicable page-specific terms and attribution, identify any reused expression or selection and arrangement, and independently record or replace material whose source is uncertain. This review preserved the existing data and research IDs.
 
 ## Fonts, artwork and third-party notices
 
 | Material | Files | Source or rights status |
 | --- | --- | --- |
-| DM Sans and Manrope | `src/fonts/*.woff2` | SIL Open Font License 1.1. Preserve the [DM Sans notice](src/fonts/DM-Sans-OFL.txt), [Manrope notice](src/fonts/Manrope-OFL.txt) and [served font notices](public/FONT-LICENSES.txt). |
+| DM Sans and Manrope | `src/fonts/*.woff2` | SIL Open Font License 1.1. The local Latin DM Sans binary matches [Google Fonts v17](https://fonts.gstatic.com/s/dmsans/v17/rP2Yp2ywxg089UriI5-g4vlH9VoD8Cmcqbu0-K4.woff2). The previous Manrope binary lacked a verified match and was replaced with the official [Manrope v23 Latin variable subset](https://fonts.gstatic.com/s/manrope/v23/xn7gYHE41ni1AdIRggexSg.woff2). Preserve the [DM Sans notice](src/fonts/DM-Sans-OFL.txt), [Manrope notice](src/fonts/Manrope-OFL.txt) and [served font notices](public/FONT-LICENSES.txt). |
 | Geographic reference data | `src/timezone-*.json`, `public/world-map.svg`, `public/world-land-outline.svg` | IANA timezone tables and Natural Earth data, documented above. Preserve the provenance. |
-| Discord logo | `public/discord.svg` | Discord brand asset. Check the [Discord branding terms](https://discord.com/branding) for the applicable use. |
-| HQ illustration and planner artwork | `public/hq-plan.svg`, `public/favicon.svg`, `public/favicon-32.png`, `public/planner-icon-128.png`, `src/symbols.js` | Confirm the author, source and reuse rights for each family before including it in a licensed distribution. The HQ illustration depicts a BRM5-inspired base. |
+| First-party artwork | `public/hq-plan.svg`, `public/favicon.svg`, `public/favicon-32.png`, `public/planner-icon-128.png`, `src/symbols.js` | Original operations diagram, matching planner marks and utility icons drawn for this branch. PNG icons are renders of the SVG favicon. The Discord contact is text. |
 | npm dependencies | `package.json`, `package-lock.json` | Distributed under their respective upstream licenses. Preserve required notices when distributing bundled dependencies. |
 
 References to the game, its developers, Roblox and account providers identify the products the planner works with. Third-party assets and marks retain their respective terms.
