@@ -2,6 +2,41 @@
 
 Reviewed 26 December 2026 (Europe/Prague) against the catalogue on `codex/oss-preparation` at `4a84b5bfd41410434ef0310e9fb5c1d8e4c1a958`. The December headquarters wiki revision identifies its research readings as 14 December, under game release 10.1.0. Its entries are community reports. The source comparison preserves the bundled values and does not establish a current in-game reading or change the licence scope of the catalogue and fixtures. [December revision 50424](https://roblox-blackhawk-rescue-mission-5.fandom.com/wiki/Headquarters?oldid=50424) · [Dated revision via API](https://roblox-blackhawk-rescue-mission-5.fandom.com/api.php?action=query&prop=revisions&revids=50424&rvprop=ids%7Ctimestamp%7Ccontent&rvslots=main&format=json) · [Source and rights inventory](DATA-SOURCES.md#brm5-catalogue-and-test-data)
 
+## In-game evidence supplied after the source comparison
+
+Ten screenshots show named research panels. The remaining screenshot shows the unselected research tree, which helps identify the Skirmisher and its three ammunition branches. The game build is outside the visible area. The table records the displayed values only. Materials are in game order (Construction Materials, Precious Metals, Fuel, Equipment).
+
+| ID | Research | Cash | Materials | Power | Displayed time |
+| ---: | --- | ---: | --- | ---: | --- |
+| 139 | HR 530F 'Skirmisher' | $25,000 | 0 / 0 / 0 / 0 | **200%** | 00:01:00 |
+| 144 | 7.62×51mm NATO Linked Ammunition | $8,500 | 0 / 0 / 0 / 0 | 140% | 00:01:00 |
+| 143 | 12.7×99mm NATO Linked Ammunition | $10,000 | 0 / 0 / 0 / 0 | 160% | 00:01:00 |
+| 142 | 70mm M151 HE Rockets | $24,500 | 0 / 0 / 0 / 0 | 180% | 00:01:00 |
+| 137 | Cobra HD 3000 | $1,000 | 0 / 0 / 0 / 0 | 25% | **00:01:00** |
+| 33 | System Integration | $5,000 | 0 / 0 / 0 / 14 | 160% | **00:00:00** |
+| 31 | Engineering Foundations | $17,500 | 0 / 0 / 0 / 4 | 60% | 12:00:00 |
+| 154 | Waves & Optics | $10,000 | 0 / 0 / 0 / 0 | 50% | 00:30:00 |
+| 159 | Material Chemistry | $4,000 | 0 / 0 / 0 / 0 | 25% | 00:30:00 |
+| 107 | Surface Conditioning I | $500 | **4 / 6 / 0 / 5** | **15%** | **00:45:00** |
+
+The Skirmisher panel confirms the difference from the planner's 50%. Cobra's panel confirms the one-minute display compared with the catalogue's 20 seconds. Surface Conditioning I also differs from the catalogue, which contains 0 / 0 / 0 / 1, 5% and 20 seconds. The cash cost agrees. System Integration's zero display also appears in the October recording. Its elapsed time remains open and the planner still models 24 hours.
+
+### Research relationships from the panels
+
+| IDs | Finding |
+| --- | --- |
+| 31 | The highlighted paths show Physics and Chemistry in addition to the four Mathematics children. This supports the bundled list. Mathematics itself and Science are reached through their children. |
+| 154, 159 | The tree shows the Physics parent for Waves & Optics and the Chemistry parent for Material Chemistry. Both also have highlighted prerequisite links from Dynamics, Mathematical Logic and Multivariable Models. The October frames show these three links too. The October transcription retained the parent alone for each. |
+| 107 | The bright parent link leads to the Finishing node, as the October frames show when Finishing and Surface Conditioning I are selected separately. Material Conditioning and Surface Treatment are separate nodes. The December wiki cell uses the Finishing icon alongside the written label Material Conditioning, two different nodes. The line in the game supports the planner's Finishing dependency. |
+| 139 | The screenshot shows dense highlighted links across both Manufacturing and Education. The October transcription records all 88 nodes, including the six tier III items omitted by the planner. The screenshot supports the broad scope. Crowding makes an exact independent check of each of the six endpoints inconclusive from this still. |
+| 142–144 | The unselected tree shows each ammunition node branching directly from the Skirmisher. The selected panels show extensive additional highlighted paths. The October transcription recorded only the Skirmisher parent and did not inventory the other lines. The exact itemized direct links, including whether the Science links are directly required or highlighted through Skirmisher, remain open. The in-game rocket title is **70mm M151 HE Rockets**. |
+
+### Recovered October 18 walkthrough
+
+The original local recording is `2026-10-18 13-12-26.mp4` (3:12.883). The original chat references it and retained a 96-row transcription with timestamps. The transcription maps to all 96 stable IDs and provides historical cost, resource, power and displayed time observations for all 25 priority items. Twenty-four match the bundled figures from that period. System Integration's displayed zero and the planner's 24-hour estimate measure different things.
+
+Key offsets in the source video are 00:07.5 (Finishing), 00:18 (Material Conditioning), 00:20 (Surface Conditioning I), 00:21.5 (Surface Treatment), 02:05 (Cobra), 02:13 (Skirmisher), 02:22–02:28 (ammunition), 02:35 (Engineering Foundations), 02:39.5 (System Integration), 02:59 (Waves & Optics), and 03:07 (Material Chemistry). The comparison checked the recovered transcription against the bundled catalogue and revisited the relevant frames. The original video, screenshots, earlier chat record, and local paths stay outside the tracked branch. Catalogue rights and distribution scope remain open.
+
 ## The 25 entries without dated local fixtures
 
 All 25 have a matching wiki row and agree on cash and each of the four material costs. Twenty-two also agree on power and time. The time column compares the planner's value to the wiki's reported display, which can differ from actual elapsed time. The listed requirements column compares the wiki's previous research and prerequisites to the planner's list by stable ID, normalizing aliases and group references. Nineteen entries agree on both comparisons.
@@ -36,9 +71,9 @@ All 25 have a matching wiki row and agree on cash and each of the four material 
 
 ## Prerequisites across the 96-item catalogue
 
-The normalized sets agree for 88 entries, including the four roots with empty lists (100, 124, 145 and 149). Five entries have differences and three have an unenumerated requirement group. Wiki agreement confirms the secondary reference for Cobra, Matrix 2, M320A1 and the M441 parent link. M441 also agrees on zero materials, zero power and five seconds. This comparison checks listed relationships. The game may show a direct requirement, an inherited requirement or both in different places.
+Before the screenshots and October footage were reviewed, the normalized December wiki sets agreed for 88 entries, including the four roots with empty lists (100, 124, 145 and 149). Five entries have differences and three have an unenumerated requirement group. Wiki agreement confirms the secondary reference for Cobra, Matrix 2, M320A1 and the M441 parent link. M441 also agrees on zero materials, zero power and five seconds. This comparison checks listed relationships. The game may show a direct requirement, an inherited requirement or both in different places.
 
-| ID | Unresolved claim | Smallest useful in-game capture |
+| ID | Difference flagged in the wiki comparison | Capture requested before the new video and screenshots were found |
 | ---: | --- | --- |
 | 139 | The wiki says all Manufacturing and Education (88 items). The planner has 82 and excludes IDs 2, 9, 18, 19, 21 and 23. Its recorded power is 50% against the wiki's 200%. | Full requirement list and power on the Skirmisher node. If the requirements are summarized, include an expanded view or the relevant tier III branch. |
 | 137 | The planner and September wiki say 20s. December wiki says 60s. | Displayed Cobra duration. If a timer is already active, its initial time left can distinguish display from elapsed time. |
@@ -46,7 +81,7 @@ The normalized sets agree for 88 entries, including the four roots with empty li
 | 31 | Both sets include the four Mathematics children. Mathematics is implicit through those children in the planner. The planner also lists Physics (150) and Chemistry (155), which the wiki does not list here. | Engineering Foundations requirement list, including any branch or category summary. |
 | 154 | The planner lists Physics (150). The wiki adds Dynamics (148), Mathematical Logic (35) and Multivariable Models (147). | Waves & Optics requirement list. |
 | 159 | The planner lists Chemistry (155). The wiki adds the same three Mathematics children as Waves & Optics. | Material Chemistry requirement list. |
-| 107 | The planner lists Finishing (101). The wiki lists Surface Treatment, mapped to planner ID 10, Material Conditioning. ID 10 itself requires Finishing in both sets. An ID 10 dependency would add a step ahead of Surface Conditioning I and products that depend on it. | Surface Conditioning I requirement panel and exact label of the required node. |
+| 107 | The planner lists Finishing (101). The wiki labels the previous research Material Conditioning (10) beside a Finishing icon. ID 10 itself requires Finishing in both sets. An ID 10 dependency would add a step ahead of Surface Conditioning I and products that depend on it. | Surface Conditioning I requirement panel and exact label of the required node. |
 | 142–144 | The wiki gives an aggregate prerequisite group without itemizing it. The planner explicitly lists the Skirmisher (139), the six tier III items above and no direct Science entries (149–159). Science may still be inherited through Skirmisher. | Rocket and both linked-ammunition requirement lists. Capture the parent association and any distinction between displayed and inherited requirements. |
 
 A redacted panel sequence with the date, game build where visible, exact title and disputed fields is sufficient. Include all pages of long requirement lists. Balances, player names and account details are unnecessary. Leave any paid or time-consuming action for normal play.

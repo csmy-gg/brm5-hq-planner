@@ -2,6 +2,8 @@
 
 This checklist covers the 96 research items in [the bundled catalogue](src/catalog.json). The [source inventory](DATA-SOURCES.md#brm5-catalogue-and-test-data) distinguishes wiki references and recorded observations. Keep existing research IDs when correcting data, since saves refer to them.
 
+The [in-game evidence update](CATALOGUE-EVIDENCE.md#in-game-evidence-supplied-after-the-source-comparison) records ten panels and the recovered October walkthrough. An active System Integration timer is the one missing observation the maintainer can easily supply during normal play. The item-by-item current Skirmisher and ammunition lists can be checked further if required.
+
 ## Public-source comparison for 25 entries
 
 The December community wiki contains all 25 entries. All 25 agree with the planner on cash and the four material costs. Twenty-two also agree on power and time. The remaining fields are Cobra HD 3000 duration, Skirmisher power and System Integration duration. See the [dated per-entry comparison and targeted game-panel checklist](CATALOGUE-EVIDENCE.md) for what the public sources establish and what still needs direct evidence.
