@@ -2,9 +2,9 @@
 
 This checklist covers the 96 research items in [the bundled catalogue](src/catalog.json). The [source inventory](DATA-SOURCES.md#brm5-catalogue-and-test-data) distinguishes wiki references and recorded observations. Keep existing research IDs when correcting data, since saves refer to them.
 
-## Obtain dated cost and timing evidence for these 25 items
+## Public-source comparison for 25 entries
 
-For each item below, record the game build and date, displayed title and category, cash cost, the four material costs (Construction Materials, Precious Metals, Fuel and Equipment), required research power, and displayed duration. When the game display and actual timer disagree, record the measured elapsed duration separately.
+The December community wiki contains all 25 entries. All 25 agree with the planner on cash and the four material costs. Twenty-two also agree on power and time. The remaining fields are Cobra HD 3000 duration, Skirmisher power and System Integration duration. See the [dated per-entry comparison and targeted game-panel checklist](CATALOGUE-EVIDENCE.md) for what the public sources establish and what still needs direct evidence.
 
 | ID | Education | ID | Education |
 | ---: | --- | ---: | --- |
@@ -31,16 +31,7 @@ The other 71 items have dated in-repository fixture comparisons (68 Manufacturin
 
 ## Verify the prerequisite graph
 
-Check the game’s required research for all 96 entries. The catalogue currently has 470 listed prerequisite relationships across 92 entries. Confirm that the four entries with empty lists genuinely have no research prerequisite (IDs 100, 124, 145 and 149). For each item, separate prerequisites explicitly listed by the game from prerequisites inherited through another research and product parent relationships.
-
-| Priority | Exact claims to check against a dated game panel or observation |
-| --- | --- |
-| Cobra HD 3000 (137) | Confirm Manufacturing requirements and the wiki-derived Education links currently recorded as 146, 147, 152, 154, 156, 158 and 159. |
-| Matrix 2 (138) | Confirm Manufacturing requirements and the Education links 146, 147, 148, 151, 152, 153, 154, 156, 158 and 159. |
-| M320A1 (140) | Confirm Manufacturing requirements and the Education links 148, 151, 153, 154, 156, 157 and 158. |
-| Skirmisher (139) | Check the claimed exclusions of six tier III items, IDs 2, 9, 18, 19, 21 and 23. Record whether each is absent, optional or required. |
-| M441 ammunition (141) | Check the M320A1 parent association, required research and the recorded zero cash cost. |
-| Rocket and linked ammunition (142–144) | Verify the Skirmisher parent association and requirement, inclusion of the six extra tier III items above, and the absence of Science IDs 149–159 from their explicit lists. Check separately what they inherit through the Skirmisher. |
+The catalogue has 470 listed prerequisite relationships across 92 entries. The dated wiki comparison agrees with 88 of 96 lists, including four empty lists (IDs 100, 124, 145 and 149). Five lists conflict and three are underspecified by the wiki. [Exact outstanding requirements](CATALOGUE-EVIDENCE.md#prerequisites-across-the-96-item-catalogue) identify the field to capture for each node. Separate prerequisites explicitly listed by the game from inherited requirements and product parent relationships.
 
 Also verify the exact titles for the three clipped-title entries (IDs 19, 111 and 123) and the alternate names recorded for IDs 103, 133, 134, 141 and 146. Mark a name as a game label or a planner search alias as appropriate.
 
