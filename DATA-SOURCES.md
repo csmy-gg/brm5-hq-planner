@@ -49,6 +49,8 @@ Evidence recorded on 26 December 2026. A match verifies provenance or consistenc
 | 20 Education entries and five other Products | [Catalogue](src/catalog.json), prior app history and the cited wiki. | These 25 entries lack a dated cost fixture in the repository. The fixture tests do not establish independent provenance or current in-game accuracy for these rows. |
 | Prerequisites and stable IDs | [Catalogue](src/catalog.json) and [ID fixture](tests/catalog-ids.json). The caution fields describe wiki-derived and observed dependencies. | Cost fixtures do not verify prerequisite relationships. In particular, IDs 137, 138 and 140 identify an academic subset carried over from the wiki. Capture dated game evidence before declaring the remaining dependencies verified. |
 
+See the [catalogue verification checklist](CATALOGUE-VERIFICATION.md) for exact IDs, fields and open source questions.
+
 ### Wiki attribution and release scope
 
 The nominal staff and economy figures are adapted from the Headquarters article by contributors to the Blackhawk Rescue Mission 5 community wiki. The [site metadata API](https://roblox-blackhawk-rescue-mission-5.fandom.com/api.php?action=query&meta=siteinfo&siprop=rightsinfo&format=json) reports CC BY-SA and points to [Fandom’s licensing policy](https://www.fandom.com/licensing). The article’s human-readable page returned HTTP 403, so its footer and page-specific exceptions could not be checked. Fandom treats text and media separately. See [Fandom reuse guidance](https://support.fandom.com/hc/en-us/articles/360035075654-I-want-to-reuse-text-or-images-from-a-Fandom-wiki).
@@ -61,7 +63,7 @@ The catalogue and fixtures remain outside the project's MIT grant. Before packag
 | --- | --- | --- |
 | DM Sans and Manrope | `src/fonts/*.woff2` | SIL Open Font License 1.1. The local Latin DM Sans binary matches [Google Fonts v17](https://fonts.gstatic.com/s/dmsans/v17/rP2Yp2ywxg089UriI5-g4vlH9VoD8Cmcqbu0-K4.woff2). The previous Manrope binary lacked a verified match and was replaced with the official [Manrope v23 Latin variable subset](https://fonts.gstatic.com/s/manrope/v23/xn7gYHE41ni1AdIRggexSg.woff2). Preserve the [DM Sans notice](src/fonts/DM-Sans-OFL.txt), [Manrope notice](src/fonts/Manrope-OFL.txt) and [served font notices](public/FONT-LICENSES.txt). |
 | Geographic reference data | `src/timezone-*.json`, `public/world-map.svg`, `public/world-land-outline.svg` | IANA timezone tables and Natural Earth data, documented above. Preserve the provenance. |
-| First-party artwork | `public/hq-plan.svg`, `public/favicon.svg`, `public/favicon-32.png`, `public/planner-icon-128.png`, `src/symbols.js` | Original operations diagram, matching planner marks and utility icons drawn for this branch. PNG icons are renders of the SVG favicon. The Discord contact is text. |
+| First-party artwork | `public/hq-plan.svg`, `public/favicon.svg`, `public/favicon-32.png`, `public/planner-icon-128.png`, `src/symbols.js` | Original operations diagram, planner marks and utility icon source under [MIT](LICENSE). PNG icons are renders of the SVG favicon. The grant applies to the new artwork versions. |
 | npm dependencies | `package.json`, `package-lock.json` | Distributed under their respective upstream licenses. Preserve required notices when distributing bundled dependencies. |
 
 References to the game, its developers, Roblox and account providers identify the products the planner works with. Third-party assets and marks retain their respective terms.

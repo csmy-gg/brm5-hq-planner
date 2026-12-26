@@ -1,6 +1,6 @@
 # License scope and third-party notices
 
-The [MIT license](LICENSE) covers first-party BRM5 HQ Planner code and documentation that the project’s contributors can license. Keep this notice with the license when redistributing the repository. Third-party components, marks and the files listed below are outside that grant. This notice records provenance and outstanding clearance. It grants no additional rights.
+The [MIT license](LICENSE) covers first-party BRM5 HQ Planner code and documentation that the project’s contributors can license, and the original standalone artwork listed below. Keep this notice with the license when redistributing the repository. Third-party components, marks and the files listed below are outside that grant. This notice records provenance and outstanding clearance. It grants no additional rights.
 
 ## Materials with separate notices
 
@@ -14,9 +14,17 @@ The [MIT license](LICENSE) covers first-party BRM5 HQ Planner code and documenta
 
 | Material | Files | What remains to clear |
 | --- | --- | --- |
-| BRM5 research and economy reference data | `src/catalog.json`, `tests/catalog-ids.json`, `tests/fixtures/` | [Data sources](DATA-SOURCES.md#brm5-catalogue-and-test-data) records the verified wiki revisions and dated fixtures. Confirm page-specific reuse terms and attribution for wiki-derived expression and selection, and independently source the unverified rows and dependencies. These files remain outside MIT. |
+| BRM5 research and economy reference data | `src/catalog.json`, `tests/catalog-ids.json`, `tests/fixtures/` | [Data sources](DATA-SOURCES.md#brm5-catalogue-and-test-data) records the verified wiki revisions and dated fixtures. See the [catalogue verification checklist](CATALOGUE-VERIFICATION.md) for missing evidence and reuse terms. These files remain outside MIT. |
 | Game and service names, logos and marks | References in app text, docs, metadata and art | BRM5, PLATINUM FIVE, GameLoaded Entertainment, Roblox and other third-party marks belong to their respective owners. Descriptive references identify the game or services. Obtain separate permission for uses that require it. |
 
-The replacement HQ diagram, favicon family and utility symbols were drawn for this project. The approved [MIT license](LICENSE) applies to first-party code and docs, including UI symbol source code. Confirm the distribution license for the standalone SVG and PNG artwork before public release. The previous illustration, icon variants and Discord logo remain in earlier commits. This notice does not grant further rights in historical assets. Assess any historical copies intended for redistribution separately. Use fresh screenshots if needed.
+## Original artwork under MIT
+
+The [MIT license](LICENSE) covers the original versions introduced in commit `9e28655` of these standalone files:
+
+- `public/hq-plan.svg` (operations diagram)
+- `public/favicon.svg` (planner mark)
+- `public/favicon-32.png` and `public/planner-icon-128.png` (renders of the planner mark)
+
+The UI symbol source in `src/symbols.js` remains covered as first-party code. The earlier illustration, icon variants and Discord logo remain in historical commits, outside this artwork grant. Use current assets for screenshots.
 
 When dependency versions change, refresh the runtime notices from a clean install of the lockfile. Document the source and license for any new dataset, font or asset.
