@@ -6,7 +6,7 @@ The [in-game evidence update](CATALOGUE-EVIDENCE.md#in-game-evidence-supplied-af
 
 ## Public-source comparison for 25 entries
 
-The December community wiki contains all 25 entries. All 25 agree with the planner on cash and the four material costs. Twenty-two also agree on power and time. The remaining fields are Cobra HD 3000 duration, Skirmisher power and System Integration duration. See the [dated per-entry comparison and targeted game-panel checklist](CATALOGUE-EVIDENCE.md) for what the public sources establish and what still needs direct evidence.
+The December community wiki contains all 25 entries. All 25 agree with the planner on cash and the four material costs. Twenty-two also agree on power and time. The initial differences were Cobra HD 3000 duration, Skirmisher power and System Integration duration. The [isolated corrections](CATALOGUE-EVIDENCE.md#corrections-applied-to-the-isolated-catalogue) use the observed Cobra and Skirmisher values. The effective System Integration timer is still open. See the [dated per-entry comparison and targeted game-panel checklist](CATALOGUE-EVIDENCE.md) for what the public sources establish and what still needs direct evidence.
 
 | ID | Education | ID | Education |
 | ---: | --- | ---: | --- |

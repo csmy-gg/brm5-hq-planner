@@ -67,6 +67,42 @@ test('countdown shows seconds for short timers and elapsed power release at the 
  assert.equal(researchCountdown(now+60000,now),'0h 01m remaining');
 });
 
+test('Cobra and Skirmisher use their observed timer and power when starting research',()=>{
+ for(const [id,power] of [[137,25],[139,200]]){
+  const task=DATA.tasks.find(t=>t.id===id);
+  const state=createEmptyProfile(DATA.tasks,{now});
+  for(const dep of task.deps)state.status[dep]={state:'done'};
+  Object.assign(state,{cash:task.cost,power:power-1});
+  assert.deepEqual(blocked(task,state,DATA.tasks,now),['Not enough free research power']);
+  state.power=power;
+  const active=start(state,id,DATA.tasks,now);
+  assert.equal(active.status[id].end,now+60000);
+  assert.equal(researchPowerUsed(active,DATA.tasks,now),power);
+ }
+});
+
+test('Waves & Optics and Material Chemistry require all three confirmed math nodes',()=>{
+ const math=[148,35,147];
+ for(const [id,parent] of [[154,150],[159,155]]){
+  const task=DATA.tasks.find(t=>t.id===id);
+  const state=createEmptyProfile(DATA.tasks,{now});
+  Object.assign(state,{cash:task.cost,power:task.power,goal:String(id)});
+  assert.deepEqual(task.deps,[parent,...math]);
+  assert.deepEqual(task.prerequisites,task.deps.map(dep=>DATA.tasks.find(t=>t.id===dep).name));
+  const order=goalIds(state,DATA.tasks);
+  for(const dep of task.deps){
+   state.status[dep]={state:'done'};
+   assert(order.has(dep));
+  }
+  assert.deepEqual(blocked(task,state,DATA.tasks,now),[]);
+  for(const dep of math){
+   state.status[dep]={state:'todo'};
+   assert(blocked(task,state,DATA.tasks,now).includes('Complete prerequisites first'));
+   state.status[dep]={state:'done'};
+  }
+ }
+});
+
 test('Skirmisher-only forecasts exclude optional tier III research; ammo goals include the extra requirements',()=>{
  const s=fixture();s.goal='139';s.setupComplete=true;s.anchor='2026-10-19T14:00';s.session.scheduled=now;s.capacity=500;s.autoCapacity=false;
  for(const t of DATA.tasks)s.status[t.id]={state:'todo'};

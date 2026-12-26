@@ -206,14 +206,14 @@
     {
       "name": "Surface Conditioning I",
       "res": [
+        4,
+        6,
         0,
-        0,
-        0,
-        1
+        5
       ],
       "cost": 500,
-      "power": 5,
-      "hours": 0.005555555555555556,
+      "power": 15,
+      "hours": 0.75,
       "category": "Manufacturing",
       "prerequisites": [
         "Finishing"
@@ -1511,7 +1511,7 @@
       ],
       "cost": 1000,
       "power": 25,
-      "hours": 0.005555555555555556,
+      "hours": 0.016666666666666666,
       "category": "Products",
       "prerequisites": [
         "Molding I",
@@ -1638,7 +1638,7 @@
         0
       ],
       "cost": 25000,
-      "power": 50,
+      "power": 200,
       "hours": 0.016666666666666666,
       "category": "Products",
       "prerequisites": [
@@ -1910,7 +1910,7 @@
       ]
     },
     {
-      "name": "M151 HE Air-to-Ground Rockets",
+      "name": "70mm M151 HE Rockets",
       "res": [
         0,
         0,
@@ -2086,7 +2086,10 @@
         35,
         148
       ],
-      "dependencyCaution": "Additional non-product research outside the Science branch is required, as confirmed in-game on 19 October. Skirmisher itself remains required."
+      "dependencyCaution": "Additional non-product research outside the Science branch is required, as confirmed in-game on 19 October. Skirmisher itself remains required.",
+      "aliases": [
+        "M151 HE Air-to-Ground Rockets"
+      ]
     },
     {
       "name": "12.7x99mm NATO Linked Ammunition",
@@ -2776,14 +2779,20 @@
       "hours": 0.5,
       "category": "Education",
       "prerequisites": [
-        "Physics"
+        "Physics",
+        "Dynamics",
+        "Mathematical Logic",
+        "Multivariable Models"
       ],
       "id": 154,
       "legacyIndices": [
         32
       ],
       "deps": [
-        150
+        150,
+        148,
+        35,
+        147
       ]
     },
     {
@@ -2891,14 +2900,20 @@
       "hours": 0.5,
       "category": "Education",
       "prerequisites": [
-        "Chemistry"
+        "Chemistry",
+        "Dynamics",
+        "Mathematical Logic",
+        "Multivariable Models"
       ],
       "id": 159,
       "legacyIndices": [
         37
       ],
       "deps": [
-        155
+        155,
+        148,
+        35,
+        147
       ]
     }
   ],

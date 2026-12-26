@@ -2,6 +2,10 @@
 
 Reviewed 26 December 2026 (Europe/Prague) against the catalogue on `codex/oss-preparation` at `4a84b5bfd41410434ef0310e9fb5c1d8e4c1a958`. The December headquarters wiki revision identifies its research readings as 14 December, under game release 10.1.0. Its entries are community reports. The source comparison preserves the bundled values and does not establish a current in-game reading or change the licence scope of the catalogue and fixtures. [December revision 50424](https://roblox-blackhawk-rescue-mission-5.fandom.com/wiki/Headquarters?oldid=50424) · [Dated revision via API](https://roblox-blackhawk-rescue-mission-5.fandom.com/api.php?action=query&prop=revisions&revids=50424&rvprop=ids%7Ctimestamp%7Ccontent&rvslots=main&format=json) · [Source and rights inventory](DATA-SOURCES.md#brm5-catalogue-and-test-data)
 
+## Corrections applied to the isolated catalogue
+
+The catalogue on the OSS preparation branch uses the observed 200% Skirmisher power, one-minute Cobra time, and Surface Conditioning I values from the panels below. Waves & Optics and Material Chemistry include Dynamics, Mathematical Logic and Multivariable Models in addition to their existing parent research. ID 142 displays 70mm M151 HE Rockets and still matches searches for M151 HE Air-to-Ground Rockets. Engineering Foundations and the Finishing requirement for Surface Conditioning I already matched the observed links. The planner still models System Integration at 24 hours. Exact Skirmisher and ammunition prerequisite sets remain under review.
+
 ## In-game evidence supplied after the source comparison
 
 Ten screenshots show named research panels. The remaining screenshot shows the unselected research tree, which helps identify the Skirmisher and its three ammunition branches. The game build is outside the visible area. The table records the displayed values only. Materials are in game order (Construction Materials, Precious Metals, Fuel, Equipment).
@@ -19,7 +23,7 @@ Ten screenshots show named research panels. The remaining screenshot shows the u
 | 159 | Material Chemistry | $4,000 | 0 / 0 / 0 / 0 | 25% | 00:30:00 |
 | 107 | Surface Conditioning I | $500 | **4 / 6 / 0 / 5** | **15%** | **00:45:00** |
 
-The Skirmisher panel confirms the difference from the planner's 50%. Cobra's panel confirms the one-minute display compared with the catalogue's 20 seconds. Surface Conditioning I also differs from the catalogue, which contains 0 / 0 / 0 / 1, 5% and 20 seconds. The cash cost agrees. System Integration's zero display also appears in the October recording. Its elapsed time remains open and the planner still models 24 hours.
+Before the corrections, the planner used 50% for the Skirmisher and 20 seconds for Cobra. It used 0 / 0 / 0 / 1, 5% and 20 seconds for Surface Conditioning I. The cash cost agrees. System Integration's zero display also appears in the October recording. Its elapsed time remains open and the planner still models 24 hours.
 
 ### Research relationships from the panels
 
@@ -33,13 +37,13 @@ The Skirmisher panel confirms the difference from the planner's 50%. Cobra's pan
 
 ### Recovered October 18 walkthrough
 
-The original local recording is `2026-10-18 13-12-26.mp4` (3:12.883). The original chat references it and retained a 96-row transcription with timestamps. The transcription maps to all 96 stable IDs and provides historical cost, resource, power and displayed time observations for all 25 priority items. Twenty-four match the bundled figures from that period. System Integration's displayed zero and the planner's 24-hour estimate measure different things.
+The original local recording is `2026-10-18 13-12-26.mp4` (3:12.883). The original chat references it and retained a 96-row transcription with timestamps. The transcription maps to all 96 stable IDs and provides historical cost, resource, power and displayed time observations for all 25 priority items. Twenty-four match the pre-correction catalogue. System Integration's displayed zero and the planner's 24-hour estimate measure different things.
 
 Key offsets in the source video are 00:07.5 (Finishing), 00:18 (Material Conditioning), 00:20 (Surface Conditioning I), 00:21.5 (Surface Treatment), 02:05 (Cobra), 02:13 (Skirmisher), 02:22–02:28 (ammunition), 02:35 (Engineering Foundations), 02:39.5 (System Integration), 02:59 (Waves & Optics), and 03:07 (Material Chemistry). The comparison checked the recovered transcription against the bundled catalogue and revisited the relevant frames. The original video, screenshots, earlier chat record, and local paths stay outside the tracked branch. Catalogue rights and distribution scope remain open.
 
 ## The 25 entries without dated local fixtures
 
-All 25 have a matching wiki row and agree on cash and each of the four material costs. Twenty-two also agree on power and time. The time column compares the planner's value to the wiki's reported display, which can differ from actual elapsed time. The listed requirements column compares the wiki's previous research and prerequisites to the planner's list by stable ID, normalizing aliases and group references. Nineteen entries agree on both comparisons.
+In the comparison against the pre-correction catalogue, all 25 had a matching wiki row and agreed on cash and each of the four material costs. Twenty-two also agreed on power and time. The time column compares the planner's value to the wiki's reported display, which can differ from actual elapsed time. The listed requirements column compares the wiki's previous research and prerequisites to the planner's list by stable ID, normalizing aliases and group references. Nineteen entries agree on both comparisons.
 
 | ID | Research | Cash, materials, power and time | Listed requirements |
 | ---: | --- | --- | --- |
