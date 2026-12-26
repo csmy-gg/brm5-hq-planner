@@ -4,6 +4,10 @@ Short release notes for BRM5 HQ Planner, newest first. The version shown in the 
 
 Version numbers describe the size of an update: **major.minor.patch**. The first number is a large app, code or UI overhaul; the second is a noticeable user-experience improvement; the third is a small fix or subtle change. Increasing a higher number resets the lower numbers to zero.
 
+## [2.0.1] — 2026-12-26
+
+- Updated Vite to fix a security vulnerability in its development server (CVE-2026-140097).
+
 ## [2.0.0] — 2026-12-24
 
 - Redesigned the session overview, balance editor and navigation for phones and larger screens.
