@@ -11,7 +11,9 @@ export function createPersistence({validate,empty,onChange=()=>{},onStatus=()=>{
  let readNumber=0,needsAccountLoad=false,choiceMutation=null,hasDeviceSave=false;
  let user=null,envelope=null,busy=false,generation=0,running=false,again=false,choice=null,problem='',providers=[];
  const listeners=()=>onStatus();
- const guestKey=prefix+':guest',accountKey=id=>prefix+':account:'+id;
+ // The local compatibility build can select the shipped guest key without a hosted client.
+ const guestKey=(!client&&typeof __HQ_QA_GUEST_KEY__==='string')?__HQ_QA_GUEST_KEY__:prefix+':guest';
+ const accountKey=id=>prefix+':account:'+id;
  const activeKey=()=>user?accountKey(user.id):guestKey;
  function read(k=activeKey()){const raw=storage.getItem(k);if(!raw)return null;const e=JSON.parse(raw);if(e?.format!==1||!Number.isInteger(e.baseRevision)||e.baseRevision<0||typeof e.dirty!=='boolean'||typeof e.mutationId!=='string')throw Error('Saved HQ could not be read. Export or restore a backup before continuing.');e.profile=validate(e.profile);return e;}
  function persist(e){storage.setItem(activeKey(),JSON.stringify(e));envelope=e;hasDeviceSave=true;}
