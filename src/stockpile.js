@@ -1,5 +1,5 @@
 export const resources=['cm','pm','fuel','equipment'];
-const sum=a=>a.reduce((x,y)=>x+y,0);
+import {decimalSum as sum} from './stock-decimals.js';
 export function validateTargets(map){
  if(!map||Array.isArray(map)||typeof map!=='object'||!Object.keys(map).length||
   Object.entries(map).some(([k,n])=>!resources.includes(k)||!Number.isFinite(n)||n<=0||n>Number.MAX_SAFE_INTEGER))
@@ -12,12 +12,13 @@ export function targets(s){
 export function stock(s,res=s.res,capacity=Infinity){
  const map=targets(s),want=resources.map(k=>map[k]??0);
  const gaps=want.map((n,i)=>Math.max(0,n-res[i]));
- const used=sum(res),total=sum(want),need=sum(gaps),free=Math.max(0,capacity-used);
- const excess=Math.max(0,total-capacity),overfull=Math.max(0,used-capacity);
+ const stockRoom=sum([capacity,...res.map(n=>-n)]),targetRoom=sum([capacity,...want.map(n=>-n)]);
+ const used=sum(res),total=sum(want),need=sum(gaps),free=Math.max(0,stockRoom);
+ const excess=Math.max(0,-targetRoom),overfull=Math.max(0,-stockRoom);
  const current=sum(want.map((v,i)=>Math.min(v,res[i])));
  const rows=resources.flatMap((k,i)=>Object.hasOwn(map,k)?[{resource:i,required:want[i],recorded:res[i],missing:gaps[i],tolerance:0}]:[]);
  return {rows,want,gaps,current,total,need,used,free,capacity,excess,overfull,
-  release:excess?0:Math.max(0,sum(want.map((v,i)=>Math.max(v,res[i])))-capacity-overfull),done:need===0,
+  release:excess?0:Math.max(0,sum([...want.map((v,i)=>Math.max(v,res[i])),-capacity,-overfull])),done:need===0,
   percent:need?Math.min(99.99,current/total*100):100};
 }
 export function switchGoal(s,goal){

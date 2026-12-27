@@ -1,4 +1,5 @@
 import {stock} from './stockpile.js';
+import {decimalSum} from './stock-decimals.js';
 import {createEmptyProfile} from './empty-profile.js';
 import {zonedTimestamp,validTimestamp} from './time.js';
 import {PLANNING_POLICIES,researchPlanner,planDispatch} from './planning.js';
@@ -91,13 +92,17 @@ export function finishSession(s,expectedScheduled,now=Date.now()){
  const x=clone(s);x.session={scheduled:following,completed:[...(s.session?.completed||[]),{scheduled,finishedAt:now}].slice(-200)};return x;
 }
 export function projectStock(s,until,m){
- const hours=Math.max(0,(until-s.snapshot)/3600000),gain=s.assign.map((n,i)=>n*m.rates[i]*hours/24*s.uptime/100);
- const free=Math.max(0,m.capacity-s.res.reduce((a,b)=>a+b,0)),total=gain.reduce((a,b)=>a+b,0),factor=total>free?free/total:1;
+ const hours=Math.max(0,(until-s.snapshot)/3600000),stockpile=s.goal==='resource';
+ const gain=s.assign.map((n,i)=>stockpile?n*m.rates[i]*(hours/24)*(s.uptime/100):n*m.rates[i]*hours/24*s.uptime/100);
+ const free=Math.max(0,stockpile?decimalSum([m.capacity,...s.res.map(n=>-n)]):m.capacity-s.res.reduce((a,b)=>a+b,0));
+ const total=stockpile?decimalSum(gain):gain.reduce((a,b)=>a+b,0),factor=total>free?free/total:1;
+ const single=stockpile&&gain.filter(n=>n>0).length===1;
  const hourly=s.assign.reduce((sum,n,i)=>sum+n*m.rates[i],0)/24*s.uptime/100;
  const fillsAt=free>0&&hourly>0?Math.ceil(s.snapshot+free/hourly*3600000):null;
  // A full starting snapshot does not tell us when it originally filled.
  const fullAt=validTimestamp(fillsAt)&&fillsAt<=until?fillsAt:null;
  const res=s.res.map((n,i)=>{
+  if(stockpile)return decimalSum([n,single?Math.min(gain[i],free):gain[i]*factor]);
   const amount=n+gain[i]*factor;
   // Filling a slot from fractional production can leave e.g. 14.999999999999995.
   // Only snap new production, never round the player's recorded balances.

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {scene} from '../qa/insight-fixtures.mjs';
-import {forecast,metrics,recordHistory,restoreHistory} from '../src/engine.js';
+import {forecast,metrics,projectStock,recordHistory,restoreHistory} from '../src/engine.js';
 import {validateProfile} from '../src/profile.js';
 import {DATA} from '../src/full-data.js';
 import {readBackup,exportBackup} from '../src/backup.js';
@@ -59,4 +59,42 @@ for(const end of [159,160,161])test('stockpile horizon '+end,()=>{
  const f=forecast(a,DATA,now),plan=analyzePlan(a,DATA,{current:true,result:f},now);
  assert.equal(f.rows.length,Math.min(end,160));assert.equal(f.finished,end<=160);
  assert.equal(plan.forecast.kind,end<=160?'estimate':'horizon');
+});
+test('V210-QA-005 exact decimal capacity accepts exact targets and rejects any real overage',async()=>{
+ const s={...fresh(),capacity:0.3,res:[0,0,0,0]};
+ for(const n of [0.19,0.2]){
+  const profile=multi(s,{cm:0.1,pm:n});
+  assert.deepEqual((await readBackup(exportBackup(profile))).stockpile,{cm:0.1,pm:n});
+ }
+ for(const n of [0.20000000000000004,0.21]) assert.throws(()=>multi(s,{cm:0.1,pm:n}),/capacity/);
+});
+
+function oneWorker(rank,capacity,stockpile,productionBuffer='minimum'){
+ const s={...fresh(),goal:'resource',stockpile,goalResource:4,target:0,res:[0,0,0,0],capacity,autoCapacity:false,
+  interval:24,visitMinutes:0,uptime:100,productionBuffer,snapshot:now,assign:[0,0,0,0],schedule:{mode:'interval',times:[]},ships:[]};
+ s.staff.Operations={[rank]:1};s.unavailable.Operations=0;s.staff.Delivery={};s.unavailable.Delivery=0;
+ return s;
+}
+
+test('V210-QA-006 one CM shift and two Equipment shifts reach the exact target at visit four',()=>{
+ for(const capacity of [25.5,30]){
+  const s=oneWorker('A',capacity,{cm:18.9,equipment:6.6}),before=structuredClone(s),f=forecast(s,DATA,now);
+  assert.equal(f.finished,true);assert.equal(f.rows.length,4);assert.equal(f.finish,now+3*86400000);
+  const worked=f.rows.slice(0,3).reduce((total,row)=>total.map((n,i)=>n+row.assign[i]),[0,0,0,0]);
+  assert.deepEqual(worked,[1,0,0,2]);
+  const m=metrics(s,DATA.wiki),day=86400000;
+  let replay=structuredClone(s);
+  for(const assign of [[1,0,0,0],[0,0,0,1],[0,0,0,1]]){
+   const snapshot=replay.snapshot+day;
+   replay={...replay,res:projectStock({...replay,assign},snapshot,m).res,snapshot};
+  }
+  assert.deepEqual(replay.res,[18.9,0,0,6.6]);
+  assert.equal(stock(replay).done,true);
+  assert.deepEqual(f.rows.at(-1).after.res,[18.9,0,0,6.6]);assert.deepEqual(s,before);
+ }
+ const short=oneWorker('A',25.499999999999996,{cm:18.9,equipment:6.6});
+ assert.equal(forecast(short,DATA,now,5).finished,false);
+ const recorded={...short,capacity:25.5,res:[18.9,0,0,6.599999999999999]};
+ assert.equal(stock(recorded).done,false);
+ assert.equal(forecast(recorded,DATA,now,1).finished,false);
 });

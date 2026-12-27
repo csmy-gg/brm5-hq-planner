@@ -11,7 +11,8 @@ Version numbers describe the size of an update: **major.minor.patch**. The first
 - Coordinated production and surplus deliveries across stockpile targets.
 - Fixed research starts being offered with slightly too little stock.
 - Fixed cash edits with fractional resource balances.
-- Recovered from incomplete forecast replies.
+- Recovered from incomplete or invalid forecast replies.
+- Fixed decimal stockpile targets at exact capacity and forecasts that stalled just short of a reachable target.
 - Separated incoming payments from the amount still needed.
 - Added a next objective for research, cash and resource goals based on your recorded HQ and session plan.
 - Highlighted the most relevant bottlenecks, with shortcuts to review requirements and upcoming events.

@@ -41,3 +41,35 @@ test('V210-QA-004 distinguish pending from needed',()=>{
   for(let i=0;i<3;i++)s=collect(s,now+i*60000);assert.equal(s.cash,37000);
  }
 });
+test('V210-QA-002 rejects invalid finite domains before exposing a forecast',async()=>{
+ const s=ready(),expected=forecast(s,DATA,now);
+ for(const damage of [
+  f=>f.rows[0].after.res[0]=-1, f=>f.rows[0].before.cash=-1, f=>f.metrics.capacity=-1,
+  f=>f.rows[0].assign[0]=-1, f=>f.rows[0].assign[0]=0.5,
+  f=>f.rows[0].assign[0]=999, f=>{f.metrics.ops=999;f.rows[0].assign[0]=999;},
+  f=>f.rows[0].visitEnd=f.rows[0].time-60000,
+  f=>f.rows[0].scheduledTime=f.rows[0].time+60000,
+ ]){
+  const reply=structuredClone(expected);damage(reply);
+  const c=createForecastController({data:DATA,workerFactory:()=>({postMessage({id}){this.onmessage({data:{id,result:reply}})},terminate(){}})});
+  assert.deepEqual(await c.request(s,now),expected);assert.notEqual(c.view().result,reply);
+ }
+ for(const [profile,at] of [[s,now],[{...s,setupComplete:false},now]]){
+  const reply=forecast(profile,DATA,at);
+  const c=createForecastController({data:DATA,workerFactory:()=>({postMessage({id}){this.onmessage({data:{id,result:reply}})},terminate(){}})});
+  assert.equal(await c.request(profile,at),reply);
+ }
+});
+
+test('V210-QA-002 obsolete malformed replies cannot poison the current worker',async()=>{
+ const s=ready(),jobs=[];let terminated=false;
+ const worker={postMessage(job){jobs.push(job);},terminate(){terminated=true;}};
+ const c=createForecastController({data:DATA,workerFactory:()=>worker});
+ const old=c.request(s,now);await Promise.resolve();
+ const latest={...s,cash:s.cash+5},fresh=c.request(latest,now);await Promise.resolve();
+ worker.onmessage({data:{id:jobs[0].id,result:{rows:[null]}}});
+ assert.equal(await old,null);assert.equal(c.view().pending,true);assert.equal(terminated,false);
+ const reply=forecast(latest,DATA,now);
+ worker.onmessage({data:{id:jobs[1].id,result:reply}});
+ assert.equal(await fresh,reply);assert.equal(c.view().result,reply);
+});

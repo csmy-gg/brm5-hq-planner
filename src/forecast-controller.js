@@ -1,19 +1,27 @@
-import {forecast,FORECAST_LIMIT} from './engine.js';
+import {count,forecast,FORECAST_LIMIT} from './engine.js';
+import {validTimestamp} from './time.js';
 
 function validResult(f,profile){
- const vector=v=>Array.isArray(v)&&v.length===4&&v.every(Number.isFinite);
- const balance=b=>Number.isFinite(b?.cash)&&vector(b.res);
- const m=f?.metrics;
- if(!vector(m?.rates)||![m.capacity,m.ops,m.delivery].every(Number.isFinite)||!Array.isArray(f.rows))return false;
- if(typeof f.finished!=='boolean'||(f.finished&&!Number.isFinite(f.finish)))return false;
+ const nonnegative=n=>Number.isFinite(n)&&n>=0;
+ const vector=(v,valid)=>Array.isArray(v)&&v.length===4&&v.every(valid);
+ const balance=b=>nonnegative(b?.cash)&&vector(b.res,nonnegative);
+ const m=f?.metrics,ops=count(profile,'Operations');
+ if(!vector(m?.rates,nonnegative)||!nonnegative(m.capacity)||!nonnegative(m.delivery)||m.ops!==ops||!Array.isArray(f.rows))return false;
+ if(typeof f.finished!=='boolean'||(f.finished&&!validTimestamp(f.finish)))return false;
  if(!f.rows.length)return (f.finished&&f.progress===undefined)||f.needsSetup===true;
  const known=id=>Number.isInteger(id)&&Object.hasOwn(profile.status,id);
- return f.rows.every(r=>r&&[r.time,r.visitEnd,r.scheduledTime,r.collected].every(Number.isFinite)&&
-  balance(r.before)&&balance(r.after)&&vector(r.assign)&&
+ const assigned=n=>Number.isInteger(n)&&n>=0&&n<=1000;
+ return f.rows.every((r,i)=>r&&[r.time,r.visitEnd,r.scheduledTime].every(validTimestamp)&&
+  r.scheduledTime<=r.time&&r.time<=r.visitEnd&&(!i||f.rows[i-1].visitEnd<=r.time)&&
+  nonnegative(r.collected)&&balance(r.before)&&balance(r.after)&&
+  vector(r.assign,assigned)&&r.assign.reduce((sum,n)=>sum+n,0)<=ops&&
   [r.starts,r.completes].every(a=>Array.isArray(a)&&a.every(known))&&
-  Array.isArray(r.researchSteps)&&r.researchSteps.every(x=>known(x?.id)&&Number.isFinite(x.at)&&Number.isFinite(x.end))&&
+  Array.isArray(r.researchSteps)&&r.researchSteps.every(x=>known(x?.id)&&validTimestamp(x.at)&&validTimestamp(x.end)&&r.time<=x.at&&x.at<=r.visitEnd&&x.at<=x.end)&&
   Array.isArray(r.scheduleWarnings)&&r.scheduleWarnings.every(x=>typeof x==='string')&&
-  (!r.delivery||[r.delivery.at,r.delivery.value,r.delivery.quantity,r.delivery.resource].every(Number.isFinite)));
+  (r.storageFullAt==null||validTimestamp(r.storageFullAt))&&
+  (!r.delivery||(validTimestamp(r.delivery.at)&&r.time<=r.delivery.at&&r.delivery.at<=r.visitEnd&&
+    nonnegative(r.delivery.value)&&Number.isInteger(r.delivery.quantity)&&r.delivery.quantity>0&&
+    Number.isInteger(r.delivery.resource)&&r.delivery.resource>=0&&r.delivery.resource<4)));
 }
 
 export function planningSnapshot(profile){const {history,...planning}=profile;return structuredClone(planning);}
@@ -38,6 +46,7 @@ export function createForecastController({data,compute,onChange=()=>{},workerFac
     if(!Number.isInteger(message?.id))return failWorker();
     const entry=callbacks.get(message.id);if(!entry)return;
     callbacks.delete(message.id);
+    if(entry.requestId!==serial)return entry.resolve(null);
     if(message.error)entry.reject(Error(message.error));
     else if(data&&!validResult(message.result,entry.profile))entry.reject(Error('Invalid forecast response'));
     else entry.resolve(message.result);
@@ -46,7 +55,7 @@ export function createForecastController({data,compute,onChange=()=>{},workerFac
   }catch{workerFailed=true;}
   if(workerFailed)return Promise.resolve().then(fallback);
   const id=++workerCompute.sequence;
-  return new Promise((resolve,reject)=>{callbacks.set(id,{resolve,reject,profile});try{worker.postMessage({id,profile,at,visit});}catch(e){callbacks.delete(id);reject(e);}}).catch(()=>{failWorker();return fallback();});
+  return new Promise((resolve,reject)=>{callbacks.set(id,{resolve,reject,profile,requestId});try{worker.postMessage({id,profile,at,visit});}catch(e){callbacks.delete(id);reject(e);}}).catch(()=>{if(requestId===serial)failWorker();return fallback();});
  }
  workerCompute.sequence=0;
  const calculate=compute||workerCompute;

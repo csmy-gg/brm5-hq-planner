@@ -1,4 +1,5 @@
 import {stock} from './stockpile.js';
+import {decimalSum} from './stock-decimals.js';
 // Pure planning decisions. Only the forecast applies these to a disposable copy of the HQ.
 export const PLANNING_POLICIES=['critical','packing','duration','unlocks','legacy'];
 // A projected balance can differ from a whole slot by a few floating-point
@@ -97,7 +98,7 @@ export function planDispatch(state,remaining,metrics,wiki,rank,policy,capacity,h
   // Keep the remaining slots available for other targets. Production is
   // continuous between visits, so never assume a worker stops at a target.
   if(p.rows.length>1){
-   const room=Math.max(0,metrics.capacity-res.reduce((a,b)=>a+b,0));
+   const room=Math.max(0,decimalSum([metrics.capacity,...res.map(n=>-n)]));
    const gain=metrics.rates.map(n=>n*hours/24*state.uptime/100);
    const safe=assign=>{
     const raw=assign.map((n,i)=>n*gain[i]),sum=raw.reduce((a,b)=>a+b,0);
