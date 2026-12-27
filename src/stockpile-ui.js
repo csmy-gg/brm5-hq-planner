@@ -11,7 +11,11 @@ export function createStockEditor(getState,wiki,save){
  const panel=document.createElement('div');panel.id='pile-summary';
  document.querySelector('#target-wrap').after(panel);
  const capacity=()=>metrics(getState(),wiki).capacity;
- const entries=()=>Array.from(rows.children,row=>[row.querySelector('select').value,row.querySelector('input').valueAsNumber]);
+ // Keep the precision of the submitted decimal. Some browsers round valueAsNumber.
+ const entries=()=>Array.from(rows.children,row=>{
+  const value=row.querySelector('input').value;
+  return [row.querySelector('select').value,value===''?NaN:Number(value)];
+ });
  function summary(p){
   return units(p.used)+' / '+units(p.capacity)+' storage · '+units(p.free)+' free · '+units(p.need)+' units needed.'+
    (p.overfull?' Recorded stock exceeds capacity by '+units(p.overfull)+'. Verify balances.':'')+
