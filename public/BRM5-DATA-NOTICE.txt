@@ -1,0 +1,27 @@
+BRM5 HQ Planner - Research and economy data notice
+
+The MIT software license covers eligible first-party code and documentation.
+It excludes the bundled mixed-source research and economy catalogue and the
+repository's research ID and dated test fixtures as complete files. This notice
+identifies sources and adds no data-license grant.
+
+Research readings come from dated in-game transcriptions and later panels.
+Reported values describe observations at the time of capture. The planner uses
+its own stable IDs, mappings, capacity estimates and forecast calculations.
+
+Nominal staff rank figures, sale prices, dispatch delay and some academic
+prerequisites are adapted from the Headquarters article by contributors to
+the Blackhawk Rescue Mission 5 community wiki at Fandom. The planner converted
+the data to its own JSON schema and stable-ID links and records later changes.
+
+Article and contributors:
+https://roblox-blackhawk-rescue-mission-5.fandom.com/wiki/Headquarters?action=history
+Source revisions:
+https://roblox-blackhawk-rescue-mission-5.fandom.com/wiki/Headquarters?oldid=43266
+https://roblox-blackhawk-rescue-mission-5.fandom.com/wiki/Headquarters?oldid=50424
+The site metadata reports CC BY-SA. The page-specific version and exceptions
+remain to be verified before redistributing covered adaptations. See:
+https://support.fandom.com/hc/en-us/articles/360035075654-I-want-to-reuse-text-or-images-from-a-Fandom-wiki
+
+BRM5, Roblox and related names and marks retain their respective rights.
+Game captures and raw Wiki exports are excluded from this bundle.

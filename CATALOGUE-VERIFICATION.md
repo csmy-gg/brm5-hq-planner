@@ -33,13 +33,13 @@ The other 71 items have dated in-repository fixture comparisons (68 Manufacturin
 
 ## Verify the prerequisite graph
 
-The catalogue has 470 listed prerequisite relationships across 92 entries. The dated wiki comparison agrees with 88 of 96 lists, including four empty lists (IDs 100, 124, 145 and 149). Five lists conflict and three are underspecified by the wiki. [Exact outstanding requirements](CATALOGUE-EVIDENCE.md#prerequisites-across-the-96-item-catalogue) identify the field to capture for each node. Separate prerequisites explicitly listed by the game from inherited requirements and product parent relationships.
+The corrected catalogue has 476 listed prerequisite relationships across 92 entries. The initial wiki comparison agreed with 88 of 96 lists, including four empty lists (IDs 100, 124, 145 and 149). The initial comparison flagged five conflicting lists and three underspecified by the wiki. [Exact outstanding requirements](CATALOGUE-EVIDENCE.md#prerequisites-across-the-96-item-catalogue) identify the field to capture for each node. Separate prerequisites explicitly listed by the game from inherited requirements and product parent relationships.
 
 Also verify the exact titles for the three clipped-title entries (IDs 19, 111 and 123) and the alternate names recorded for IDs 103, 133, 134, 141 and 146. Mark a name as a game label or a planner search alias as appropriate.
 
 ## Recheck economy values and provenance
 
 - **Staff and deliveries.** The 120 staff figures, four sale prices and six-hour delivery delay match two dated wiki revisions. Obtain current readings for 15 ranks across Operations (four resource rates per rank), storage, delivery efficiency, defense and healing, plus current prices and an observed dispatch-to-arrival duration. Check the planner’s derived conservative delivery capacity separately from the reported efficiency.
-- **Wiki reuse.** Confirm page-specific reuse terms and attribution for any retained expression or table arrangement. Record which material is independently observed, which is taken from the wiki and which is a planner assumption. Replace uncertain material if its origin and applicable terms cannot be established. The catalogue and fixtures remain outside the project's MIT grant.
+- **Redistribution.** See the [field-level ledger](CATALOGUE-EVIDENCE.md#redistribution-and-field-provenance) for observed, Wiki-derived and modelled fields. The [data notices](THIRD-PARTY-NOTICES.md#brm5-data-and-fixtures) document attribution, the excluded files and the remaining decision on clearing or replacing the Wiki-derived portions. Capture media stay local.
 
 Use fictional or redacted public evidence. Keep game-panel captures or video excerpts out of the repository unless their redistribution rights are clear. A row is ready to change when another maintainer can match the recorded observation to its stable ID and reproduce the affected calculation.

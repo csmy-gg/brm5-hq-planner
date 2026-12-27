@@ -37,4 +37,4 @@ See [contribution guidance](CONTRIBUTING.md) for reporting issues, verifying dat
 
 ## Rights
 
-First-party code, documentation and the new [original artwork](THIRD-PARTY-NOTICES.md#original-artwork-under-mit) are available under the [MIT License](LICENSE). See [license scope and third-party notices](THIRD-PARTY-NOTICES.md) for exclusions, separate terms and assets awaiting clearance. Built with assistance from ChatGPT and OpenAI Codex.
+First-party code, documentation and the new [original artwork](THIRD-PARTY-NOTICES.md#original-artwork-under-mit) are available under the [MIT License](LICENSE). See [license scope and third-party notices](THIRD-PARTY-NOTICES.md) for separate terms and exclusions. The bundled BRM5 catalogue and dated fixtures have their own provenance and are excluded from the software license. Built with assistance from ChatGPT and OpenAI Codex.

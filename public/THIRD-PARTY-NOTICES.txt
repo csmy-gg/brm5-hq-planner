@@ -3,6 +3,7 @@ BRM5 HQ Planner — Runtime dependency notices
 These notices come from the production dependency tree in package-lock.json.
 Packages with identical upstream notices share a text block.
 Bundled fonts carry separate notices in FONT-LICENSES.txt.
+Bundled BRM5 data has a separate notice in BRM5-DATA-NOTICE.txt.
 
 ========================================================================
 @supabase/auth-js 2.118.0 (MIT) — LICENSE
