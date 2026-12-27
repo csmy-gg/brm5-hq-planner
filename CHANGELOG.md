@@ -4,6 +4,12 @@ Short release notes for BRM5 HQ Planner, newest first. The version shown in the 
 
 Version numbers describe the size of an update: **major.minor.patch**. The first number is a large app, code or UI overhaul; the second is a noticeable user-experience improvement; the third is a small fix or subtle change. Increasing a higher number resets the lower numbers to zero.
 
+## [2.0.2] — 2026-12-27
+
+- Added an MIT license for the planner code and original artwork, with separate attribution and a CC BY-SA 3.0 notice for identified Wiki-derived data.
+- Replaced the planner icons and updated third-party credits.
+- Corrected several research costs, power requirements, timers, and prerequisites, and made the 70mm M151 HE Rockets searchable by their previous name.
+
 ## [2.0.1] — 2026-12-26
 
 - Updated Vite to fix a security vulnerability in its development server (CVE-2026-140097).
