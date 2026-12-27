@@ -6,7 +6,9 @@ import {fileURLToPath} from 'node:url';
 import {examples,scene} from './review-examples.mjs';
 import {validateProfile} from '../src/profile.js';
 
-const root=fileURLToPath(new URL('../output/review/repair-final/',import.meta.url));
+const buildDirectory=process.env.QA_BUILD||'repair-final';
+if(!/^[a-z0-9-]+$/.test(buildDirectory))throw Error('Invalid review build directory');
+const root=fileURLToPath(new URL('../output/review/'+buildDirectory+'/',import.meta.url));
 const build=JSON.parse(fs.readFileSync(path.join(root,'version.json')));
 if(build.version!=='2.1.0')throw Error('Incorrect guest preview');
 const mime={'.html':'text/html;charset=utf-8','.css':'text/css','.js':'application/javascript','.json':'application/json','.woff2':'font/woff2','.png':'image/png','.svg':'image/svg+xml','.txt':'text/plain'};

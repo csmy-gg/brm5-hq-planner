@@ -36,3 +36,36 @@ Retrieved 18 October 2026. The picker uses these bundled assets; no external map
 - 418 geographic zones examined; 418 assigned; 0 unmatched. 0 assignments used boundary tolerance.
 - Unmatched IANA locations: none. These remain available through the full searchable picker.
 - Historical source offset/label may be used only as a schematic ocean UTC aid for regions with no named zones. Regions with named zones must derive live labels/candidates from those zones.
+
+## BRM5 catalogue and test data
+
+Evidence recorded on 26 December 2026. A match verifies provenance or consistency with a recorded observation. It does not establish that the current game uses the same values.
+
+| Catalogue group | Verified evidence | Coverage and limits |
+| --- | --- | --- |
+| Staff, prices and payment delay | BRM5 community wiki [Headquarters contributors and page history](https://roblox-blackhawk-rescue-mission-5.fandom.com/wiki/Headquarters?action=history), [historical revision 43266](https://roblox-blackhawk-rescue-mission-5.fandom.com/wiki/Headquarters?oldid=43266) dated 25 September, and [revision 50424](https://roblox-blackhawk-rescue-mission-5.fandom.com/wiki/Headquarters?oldid=50424) dated 16 December. | The two revisions match 120 staff figures, four sale prices and the six-hour delivery delay stored in [the catalogue](src/catalog.json). The planner converts the tables to JSON keyed by rank and uses a conservative delivery capacity derived from the published efficiency, which is a planner assumption. |
+| 68 Manufacturing entries | [October 28 transcription](tests/fixtures/manufacturing-2026-10-28.json), [November 4 panels](tests/fixtures/research-panels-2026-11-04.json), [November 13 panels](tests/fixtures/research-panels-2026-11-13.json), and [December duration corrections](CHANGELOG.md). | The catalogue matches the recorded cash, resource, power and duration values after the dated overrides. The original video and panel captures could not be replayed from the public repo. |
+| Three product entries for ammunition | [November 27 fixture](tests/fixtures/ammunition-2026-11-27.json) and [maintenance commit](https://github.com/csmy-gg/brm5-hq-planner/commit/c7e19736190e8064e6c55db47dd74d55528d10a5). | Recorded costs, power and durations match. The fixture contains no prerequisite graph. |
+| 20 Education entries and five other Products | [Per-entry comparison](CATALOGUE-EVIDENCE.md#the-25-entries-without-dated-local-fixtures) against the 16 December wiki revision. | All 25 agree on cash and materials. Twenty-two also agree on power and time. The [recovered October walkthrough](CATALOGUE-EVIDENCE.md#recovered-october-18-walkthrough) supplies dated observations for all 25. Ten research panels were supplied separately. The recordings remain outside the repository. |
+| Prerequisites and stable IDs | [Catalogue](src/catalog.json), [ID fixture](tests/catalog-ids.json) and [listed prerequisite comparison](CATALOGUE-EVIDENCE.md#prerequisites-across-the-96-item-catalogue). | Eighty-eight lists in the initial comparison agreed with the December wiki, including IDs 137, 138, 140 and 141. The initial comparison identified five differences and three unenumerated lists. The fixture tests do not verify prerequisite relationships. |
+
+See the [catalogue verification checklist](CATALOGUE-VERIFICATION.md) for exact IDs, fields and open source questions.
+
+### Wiki attribution and release scope
+
+The nominal staff and economy figures and the flagged academic subsets in `src/catalog.json` are adapted from the Headquarters article by contributors to the Blackhawk Rescue Mission 5 community Wiki. The [separate CC BY-SA 3.0 Unported data license](BRM5-DATA-LICENSE.md) records the source revisions, attribution and exact field scope. The static build includes the [BRM5 data notice](public/BRM5-DATA-NOTICE.txt).
+
+The [field-level provenance ledger](CATALOGUE-EVIDENCE.md#redistribution-and-field-provenance) identifies independent panel observations, mixed prerequisite sources, and planner estimates. The catalogue and complete fixtures remain outside MIT.
+
+## Fonts, artwork and third-party notices
+
+| Material | Files | Source or rights status |
+| --- | --- | --- |
+| DM Sans and Manrope | `src/fonts/*.woff2` | SIL Open Font License 1.1. The local Latin DM Sans binary matches [Google Fonts v17](https://fonts.gstatic.com/s/dmsans/v17/rP2Yp2ywxg089UriI5-g4vlH9VoD8Cmcqbu0-K4.woff2). The previous Manrope binary lacked a verified match and was replaced with the official [Manrope v23 Latin variable subset](https://fonts.gstatic.com/s/manrope/v23/xn7gYHE41ni1AdIRggexSg.woff2). Preserve the [DM Sans notice](src/fonts/DM-Sans-OFL.txt), [Manrope notice](src/fonts/Manrope-OFL.txt) and [served font notices](public/FONT-LICENSES.txt). |
+| Geographic reference data | `src/timezone-*.json`, `public/world-map.svg`, `public/world-land-outline.svg` | IANA timezone tables and Natural Earth data, documented above. Preserve the provenance. |
+| First-party artwork | `public/hq-plan.svg`, `public/favicon.svg`, `public/favicon-32.png`, `public/planner-icon-128.png`, `src/symbols.js` | Original operations diagram, planner marks and utility icon source under [MIT](LICENSE). PNG icons are renders of the SVG favicon. The grant applies to the new artwork versions. |
+| npm dependencies | `package.json`, `package-lock.json` | Distributed under their respective upstream licenses. Preserve required notices when distributing bundled dependencies. |
+
+References to the game, its developers, Roblox and account providers identify the products the planner works with. Third-party assets and marks retain their respective terms.
+
+See [license scope and third-party notices](THIRD-PARTY-NOTICES.md) for files outside the MIT grant and outstanding clearance. The [runtime dependency notices](public/THIRD-PARTY-NOTICES.txt) accompany the static build.

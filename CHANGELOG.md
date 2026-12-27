@@ -22,7 +22,17 @@ Version numbers describe the size of an update: **major.minor.patch**. The first
 - Improved the contrast of the target label in light mode.
 - Kept goal progress visible on narrow screens with enlarged text.
 
-## [2.0.0] — 2026-12-20
+## [2.0.2] — 2026-12-27
+
+- Added an MIT license for the planner code and original artwork, with separate attribution and a CC BY-SA 3.0 notice for identified Wiki-derived data.
+- Replaced the planner icons and updated third-party credits.
+- Corrected several research costs, power requirements, timers, and prerequisites, and made the 70mm M151 HE Rockets searchable by their previous name.
+
+## [2.0.1] — 2026-12-26
+
+- Updated Vite to fix a security vulnerability in its development server (CVE-2026-140097).
+
+## [2.0.0] — 2026-12-24
 
 - Redesigned the session overview, balance editor and navigation for phones and larger screens.
 - Added a research cost review that counts shared prerequisites once and shows remaining shortfalls.

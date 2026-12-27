@@ -1,0 +1,31 @@
+BRM5 HQ Planner - Research and economy data notice
+
+Eligible first-party code, documentation and original artwork are under MIT.
+The Wiki-derived data described here is separately licensed under the
+Creative Commons Attribution-ShareAlike 3.0 Unported license (CC BY-SA 3.0):
+https://creativecommons.org/licenses/by-sa/3.0/legalcode
+
+Credit: contributors to "Headquarters" on the Blackhawk Rescue Mission 5
+community wiki at Fandom.
+https://roblox-blackhawk-rescue-mission-5.fandom.com/wiki/Headquarters
+https://roblox-blackhawk-rescue-mission-5.fandom.com/wiki/Headquarters?action=history
+
+Revisions used: 43266 (source) and 50424 (comparison).
+https://roblox-blackhawk-rescue-mission-5.fandom.com/wiki/Headquarters?oldid=43266
+https://roblox-blackhawk-rescue-mission-5.fandom.com/wiki/Headquarters?oldid=50424
+
+The planner extracted and normalized rank and economy figures into JSON and
+mapped certain prerequisites to stable IDs. Coverage includes the nominal
+Operations, storage, delivery efficiency, defense and healing figures for
+all 15 ranks, four sale prices, and the delivery delay. It also includes these
+Education prerequisite relationships, in both names and IDs:
+  137: 146, 147, 152, 154, 156, 158, 159
+  138: 146, 147, 148, 151, 152, 153, 154, 156, 158, 159
+  140: 148, 151, 153, 154, 156, 157, 158
+
+Keep author credit, source and license links, and the changes notice with
+redistributed covered data. Apply ShareAlike when sharing adaptations.
+
+Separate provenance applies to independently recorded research values,
+planner mappings and estimates, and the repository's dated fixtures.
+This notice excludes game and Wiki media, marks and raw source exports.
