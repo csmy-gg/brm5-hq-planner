@@ -53,7 +53,7 @@ See the [catalogue verification checklist](CATALOGUE-VERIFICATION.md) for exact 
 
 ### Wiki attribution and release scope
 
-The nominal staff and economy figures and the flagged academic subsets in `src/catalog.json` are adapted from the Headquarters article by contributors to the Blackhawk Rescue Mission 5 community Wiki. [Source revisions, attribution, and the redistribution decision](THIRD-PARTY-NOTICES.md#brm5-data-and-fixtures) are recorded with the license scope. The static build includes the [BRM5 data notice](public/BRM5-DATA-NOTICE.txt).
+The nominal staff and economy figures and the flagged academic subsets in `src/catalog.json` are adapted from the Headquarters article by contributors to the Blackhawk Rescue Mission 5 community Wiki. The [separate CC BY-SA 3.0 Unported data license](BRM5-DATA-LICENSE.md) records the source revisions, attribution and exact field scope. The static build includes the [BRM5 data notice](public/BRM5-DATA-NOTICE.txt).
 
 The [field-level provenance ledger](CATALOGUE-EVIDENCE.md#redistribution-and-field-provenance) identifies independent panel observations, mixed prerequisite sources, and planner estimates. The catalogue and complete fixtures remain outside MIT.
 
