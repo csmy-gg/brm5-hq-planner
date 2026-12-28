@@ -4,7 +4,7 @@ Short release notes for BRM5 HQ Planner, newest first. The version shown in the 
 
 Version numbers describe the size of an update: **major.minor.patch**. The first number is a large app, code or UI overhaul; the second is a noticeable user-experience improvement; the third is a small fix or subtle change. Increasing a higher number resets the lower numbers to zero.
 
-## [2.1.0] — 2026-12-21
+## [2.1.0] — 2026-12-31
 
 - Added up to four resource targets in one stockpile with shared storage checks.
 - Kept cash and resource targets separate when changing goals.
