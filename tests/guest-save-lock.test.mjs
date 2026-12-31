@@ -79,3 +79,20 @@ test('a guest save cannot run its callback while a modeled writer holds the lock
   await withGuestSaveLock(key, () => writes.push('second entered'), locks);
   assert.deepEqual(writes, ['first entered', 'first exited', 'second entered']);
 });
+
+test('write and contention failures leave the browser callback fulfilled', async () => {
+  const failed = Error('write rejected');
+  for (const lock of [null, {name: key + ':save'}]) {
+    const locks = {
+      async request(_name, _options, callback) {
+        let failure;
+        await assert.doesNotReject(async () => { failure = await callback(lock); });
+        return failure;
+        // Return a second outcome from the same pure failure callback for caller verification.
+        return callback(lock);
+      },
+    };
+    await assert.rejects(withGuestSaveLock(key, async () => { throw failed; }, locks),
+      error => lock ? error === failed : /Another tab/.test(error.message));
+  }
+});
