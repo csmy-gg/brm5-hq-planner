@@ -43,21 +43,26 @@ let dailyUI,accountUI,plannerUI,releaseUpdates,releaseReloadApproved=false,lastI
 filter=researchView.filter;
 let updateNotice,sessionSettled=false;
 const pileEditor=createStockEditor(()=>state,DATA.wiki,commit);
-const dirtyForms=new Set();let submittingForm=null,dispatchToken=crypto.randomUUID();
-function hasDrafts(){return pileEditor.active||dirtyForms.size>0||Boolean(document.querySelector('.research-timer-editor:not([hidden]),.delivery-timer-editor:not([hidden])'))||workspace?.hasDrafts||setupResearch?.hasDrafts;}
+const dirtyForms=new Set(),balanceEdits=new Set();let commitPending=false,dispatchToken=crypto.randomUUID();
+function hasDrafts(){return commitPending||pileEditor.active||dirtyForms.size>0||Boolean(document.querySelector('.research-timer-editor:not([hidden]),.delivery-timer-editor:not([hidden])'))||workspace?.hasDrafts||setupResearch?.hasDrafts;}
 function editing(){return hasDrafts()||plannerUI?.editing||Boolean(document.querySelector('dialog[open]'));}
-function captureDrafts(){return [...dirtyForms].map(id=>{const form=document.getElementById(id);return form?{id,hidden:form.hidden,fields:[...form.elements].map(el=>({id:el.id,value:el.value,checked:el.checked,tag:el.tagName}))}:null;}).filter(Boolean);}
+function captureForm(id){const form=document.getElementById(id);return form?{id,hidden:form.hidden,fields:[...form.elements].map(el=>({id:el.id,value:el.value,checked:el.checked,tag:el.tagName}))}:null;}
+function captureDrafts(){return [...dirtyForms].map(captureForm).filter(Boolean);}
 function restoreDrafts(drafts){for(const draft of drafts){const form=document.getElementById(draft.id);if(!form)continue;form.hidden=draft.hidden;draft.fields.forEach((entry,i)=>{const el=entry.id?document.getElementById(entry.id):form.elements[i];if(el&&el.tagName===entry.tag){el.value=entry.value;if(el.type==='checkbox')el.checked=entry.checked;}});}}
-document.addEventListener('input',event=>{const form=event.target.form||event.target.closest('form');if(event.target.id!=='easy-department'&&form?.id&&!['start-research','sale','guide-research-form'].includes(form.id))dirtyForms.add(form.id);});
-document.addEventListener('change',event=>{const form=event.target.form||event.target.closest('form');if(event.target.id!=='easy-department'&&form?.id&&!['start-research','sale','guide-research-form'].includes(form.id))dirtyForms.add(form.id);});
-document.addEventListener('submit',event=>{submittingForm=event.target.id;dirtyForms.delete(submittingForm);queueMicrotask(()=>submittingForm=null);},true);
+function trackDraft(event){
+ const form=event.target.form||event.target.closest('form');
+ if(event.target.id!=='easy-department'&&form?.id&&!['start-research','sale','guide-research-form'].includes(form.id))dirtyForms.add(form.id);
+ if(form?.id==='inventory'||form?.id==='cash-editor')balanceEdits.add(event.target.id);
+}
+document.addEventListener('input',trackDraft);
+document.addEventListener('change',trackDraft);
 function receiveIncoming(next,context={}){
  const identity=persistence.user?.id??null,switching=identity!==lastIdentity;
  const action=incomingSaveAction(state,next,{switching,reason:context.reason,hasDrafts:hasDrafts()||Boolean(plannerUI?.dirty),editing:editing()});
  if(action==='ignore'){deferredState=null;$('#remote-update').hidden=true;return;}
  if(action==='defer'){deferredState=next;$('#remote-update').hidden=false;return;}
  if(switching)plannerUI?.identityChanged();plannerUI?.existingAccount(next);
- state=next;deferredState=null;$('#remote-update').hidden=true;if(switching){pileEditor.close();costReview.clear();dirtyForms.clear();lastIdentity=identity;setupResearch.reset();}document.querySelector('#finish-session-dialog')?.close();render();
+ state=next;deferredState=null;$('#remote-update').hidden=true;if(switching){pileEditor.close();costReview.clear();dirtyForms.clear();balanceEdits.clear();lastIdentity=identity;setupResearch.reset();}document.querySelector('#finish-session-dialog')?.close();render();
 }
 const syncBoardTools=installBoardTools(clearResearchFilters);
 const costReview=createCostReview({getState:()=>state,getTasks:()=>tasksFor(state,DATA),money,esc,inspect:inspectResearch});
@@ -100,16 +105,36 @@ function failedWrite(message){
  syncFeedback();
  throw Error(message);
 }
-function commit(next,message){
+async function commit(next,message,{form,afterSave}={}){
+ const submitted=form?JSON.stringify(captureForm(form)):null,original=state;
+ if(form)dirtyForms.add(form);
+ if(commitPending)throw Error('A save is already in progress. Your edits are still here.');
+ commitPending=true;
+ try{
+  await persistence.withWriteLock(()=>{
+   if(state!==original)throw Error('The active HQ changed. Review it before saving again.');
+   persistAction(next,message);
+   if(form&&JSON.stringify(captureForm(form))===submitted){
+    dirtyForms.delete(form);
+    if(form==='inventory'||form==='cash-editor')
+     for(const field of captureForm(form)?.fields??[])balanceEdits.delete(field.id);
+    releaseUpdates?.savedForm(form);
+   }
+   afterSave?.();
+  });
+ }finally{commitPending=false;syncFeedback();}
+ render();if(message)toast(message);return {persisted:true};
+}
+function persistAction(next,message){
  let current;try{current=persistence.readRaw();}catch{failedWrite('Browser storage is unavailable. Your changes have not been saved.');}
- if(current){let latest;try{latest=validate(JSON.parse(current));}catch{throw Error('Saved progress could not be read. Reload or restore a backup before saving.');}if(latest.revision!==state.revision){if(submittingForm)dirtyForms.add(submittingForm);deferredState=latest;$('#remote-update').hidden=false;syncFeedback();throw Error('Progress changed in another tab. Review the updated values and try again.');}}
+ if(current){const latest=JSON.parse(current);if(latest.revision!==state.revision){deferredState=latest;$('#remote-update').hidden=false;syncFeedback();throw Error('Progress changed in another tab. Your edits are still here. Review the updated values and try again.');}}
  next=validate(next);const candidate=recordHistory(message==='Backup restored.'?{...state,history:next.history}:state,next,describeAction(next,message));candidate.revision=Date.now()+'-'+Math.random().toString(36).slice(2,9);
  try{persistence.save(candidate);}catch(error){if(persistence.locked)throw error;failedWrite(error.message||'The browser could not save this action. Your recorded progress is unchanged.');}
  if(saveFailure&&$('#persistent-error span').textContent===saveFailure)$('#persistent-error').hidden=true;
  saveFailure='';
- state=candidate;deferredState=null;$('#remote-update').hidden=true;storageOk=true;releaseUpdates?.savedForm(submittingForm);render();if(message)toast(message);return {persisted:true};
+ state=candidate;deferredState=null;$('#remote-update').hidden=true;storageOk=true;
 }
-function act(fn,msg){try{return commit(fn(),msg);}catch(e){if(submittingForm)dirtyForms.add(submittingForm);toast(e.message,true);}}
+async function act(fn,msg,options){const form=options?.form;try{return await commit(fn(),msg,options);}catch(e){if(form)dirtyForms.add(form);toast(e.message,true);}}
 function input(id){const raw=$('#'+id).value,n=Number(raw);if(raw.trim()===''||!Number.isFinite(n)||n<0)throw Error('Enter a valid nonnegative number.');return n;}
 function resourceText(res){return res.map((n,i)=>n?`${num(n)} ${['CM','PM','Fuel','E'][i]}`:'').filter(Boolean).join(' · ')||'No resources';}
 async function openFinishReview(scheduled,trigger,section,extra=false){try{await workspace.open(scheduled,trigger,section,extra);}catch(error){toast(error.message,true);}}
@@ -339,11 +364,11 @@ function renderResearch(tasks,revealId=null){
 }
 const workspace=createSessionWorkspace({getState:()=>state,commit,data:DATA,date,money,getForecast:currentForecast});
 const setupResearch=createSetupResearch({getState:()=>state,commit,data:DATA});
-$('#inventory').onsubmit=e=>{e.preventDefault();act(()=>({...clone(state),cash:input('stock-0'),res:[1,2,3,4].map(i=>input('stock-'+i)),snapshot:Date.now()}),'Current stock recorded. Your plan has been rebuilt.');};
-$('#settings').onsubmit=e=>{e.preventDefault();act(()=>{const n=clone(state);for(const k of ['power','reserve','uptime','capacity','interval','visitMinutes'])n[k]=input(k);n.timezone=$('#timezone').value.trim();if(!validTimezone(n.timezone))throw Error('Choose a valid timezone.');n.anchor=$('#anchor').value;const schedule=scheduleChange(state,n);n.anchor=schedule.anchor;n.session.scheduled=schedule.scheduled;n.productionBuffer=$('#productionBuffer').value;n.autoCapacity=$('#auto-capacity').checked;return n;},'Planning settings updated.');};$('#auto-capacity').onchange=()=>$('#capacity').disabled=$('#auto-capacity').checked;
-$('#staff-form').onsubmit=e=>{e.preventDefault();act(()=>{const n=clone(state);$$('[data-area]').forEach(x=>n.staff[x.dataset.area][x.dataset.rank]=Number(x.value));$$('[data-unavailable]').forEach(x=>n.unavailable[x.dataset.unavailable]=Number(x.value));n.raid=$('#raid').value===''?null:input('raid');n.win=$('#win').value===''?null:input('win');let available=count(n,'Operations');n.assign=n.assign.map(x=>{const z=Math.min(x,available);available-=z;return z;});return n;},'Staffing saved. Check current power and raid readings after losses.');};
-$('#allocation').onsubmit=e=>{e.preventDefault();act(()=>({...clone(state),assign:KEYS.map((_,i)=>input('assign-'+i))}),'Operations assignments saved.');};
-$('#sale').onsubmit=e=>{e.preventDefault();act(()=>applySessionAction(state,{type:'dispatch',resource:Number($('#sale-resource').value),quantity:input('sale-qty'),alreadyReflected:$('#sale-reflected').checked,token:dispatchToken},DATA),'Delivery recorded. Choose Record another delivery to send more.');};
+$('#inventory').onsubmit=e=>{e.preventDefault();act(()=>({...clone(state),cash:input('stock-0'),res:[1,2,3,4].map(i=>input('stock-'+i)),snapshot:Date.now()}),'Current stock recorded. Your plan has been rebuilt.',{form:e.currentTarget.id});};
+$('#settings').onsubmit=e=>{e.preventDefault();act(()=>{const n=clone(state);for(const k of ['power','reserve','uptime','capacity','interval','visitMinutes'])n[k]=input(k);n.timezone=$('#timezone').value.trim();if(!validTimezone(n.timezone))throw Error('Choose a valid timezone.');n.anchor=$('#anchor').value;const schedule=scheduleChange(state,n);n.anchor=schedule.anchor;n.session.scheduled=schedule.scheduled;n.productionBuffer=$('#productionBuffer').value;n.autoCapacity=$('#auto-capacity').checked;return n;},'Planning settings updated.',{form:e.currentTarget.id});};$('#auto-capacity').onchange=()=>$('#capacity').disabled=$('#auto-capacity').checked;
+$('#staff-form').onsubmit=e=>{e.preventDefault();act(()=>{const n=clone(state);$$('[data-area]').forEach(x=>n.staff[x.dataset.area][x.dataset.rank]=Number(x.value));$$('[data-unavailable]').forEach(x=>n.unavailable[x.dataset.unavailable]=Number(x.value));n.raid=$('#raid').value===''?null:input('raid');n.win=$('#win').value===''?null:input('win');let available=count(n,'Operations');n.assign=n.assign.map(x=>{const z=Math.min(x,available);available-=z;return z;});return n;},'Staffing saved. Check current power and raid readings after losses.',{form:e.currentTarget.id});};
+$('#allocation').onsubmit=e=>{e.preventDefault();act(()=>({...clone(state),assign:KEYS.map((_,i)=>input('assign-'+i))}),'Operations assignments saved.',{form:e.currentTarget.id});};
+$('#sale').onsubmit=e=>{e.preventDefault();act(()=>applySessionAction(state,{type:'dispatch',resource:Number($('#sale-resource').value),quantity:input('sale-qty'),alreadyReflected:$('#sale-reflected').checked,token:dispatchToken},DATA),'Delivery recorded. Choose Record another delivery to send more.',{form:e.currentTarget.id});};
 const anotherDelivery=document.createElement('button');anotherDelivery.type='button';anotherDelivery.className='ghost';anotherDelivery.textContent='Record another delivery';$('#sale button[type=submit]').after(anotherDelivery);anotherDelivery.onclick=()=>{dispatchToken=crypto.randomUUID();$('#sale button[type=submit]').disabled=false;$('#sale-qty').focus();};
 $('#goal').onchange=()=>{
  const goal=$('#goal').value;
@@ -359,14 +384,14 @@ if(b.hasAttribute('data-finish-session'))openFinishReview(Number(b.dataset.finis
 if(b.dataset.restoreHistory){const entry=state.history.find(x=>x.id===b.dataset.restoreHistory);if(entry)act(()=>restoreHistory(state,entry.id),'Restored the state before: '+entry.label);}
 if(b.hasAttribute('data-edit-research-time')){const panel=b.closest('.research-running-item');panel.querySelector('.research-timer-editor').hidden=false;b.setAttribute('aria-expanded','true');panel.querySelector('[data-research-hours]').focus();}
 if(b.hasAttribute('data-cancel-research-time')){const panel=b.closest('.research-running-item');panel.querySelector('.research-timer-editor').hidden=true;panel.querySelector('[data-edit-research-time]').setAttribute('aria-expanded','false');panel.querySelector('[data-edit-research-time]').focus();}
-if(b.hasAttribute('data-save-research-time')){const panel=b.closest('.research-running-item'),id=Number(panel.dataset.researchId),hours=panel.querySelector('[data-research-hours]'),minutes=panel.querySelector('[data-research-minutes]');if(!hours.reportValidity()||!minutes.reportValidity())return;panel.querySelector('fieldset').hidden=true;act(()=>{if(state.status[id]?.state!=='active')throw Error('This research is no longer active.');const n=clone(state);n.status[id].end=Date.now()+(Number(hours.value)*60+Number(minutes.value))*60000;return n;},'Research time updated. Your plan has been rebuilt.');}
+if(b.hasAttribute('data-save-research-time')){const panel=b.closest('.research-running-item'),id=Number(panel.dataset.researchId),hours=panel.querySelector('[data-research-hours]'),minutes=panel.querySelector('[data-research-minutes]');if(!hours.reportValidity()||!minutes.reportValidity())return;const submittedTime=[hours.value,minutes.value];act(()=>{if(state.status[id]?.state!=='active')throw Error('This research is no longer active.');const n=clone(state);n.status[id].end=Date.now()+(Number(hours.value)*60+Number(minutes.value))*60000;return n;},'Research time updated. Your plan has been rebuilt.',{afterSave:()=>{if(hours.value===submittedTime[0]&&minutes.value===submittedTime[1])panel.querySelector('fieldset').hidden=true;}});}
 if(b.hasAttribute('data-edit-delivery-time')){const panel=b.closest('.shipment');panel.querySelector('.delivery-timer-editor').hidden=false;b.setAttribute('aria-expanded','true');panel.querySelector('[data-timer-hours]').focus();}
 if(b.hasAttribute('data-cancel-delivery-time')){const panel=b.closest('.shipment');panel.querySelector('.delivery-timer-editor').hidden=true;panel.querySelector('[data-edit-delivery-time]').setAttribute('aria-expanded','false');panel.querySelector('[data-edit-delivery-time]').focus();}
-if(b.hasAttribute('data-save-delivery-time')){const panel=b.closest('.shipment'),hours=panel.querySelector('[data-timer-hours]'),minutes=panel.querySelector('[data-timer-minutes]');if(!hours.reportValidity()||!minutes.reportValidity())return;panel.querySelector('fieldset').hidden=true;act(()=>{const n=clone(state),ship=n.ships.find(x=>x.id===panel.dataset.deliveryId);if(!ship)throw Error('No active delivery to edit.');ship.end=Date.now()+(Number(hours.value)*60+Number(minutes.value))*60000;return n;},'Delivery time updated. Your plan has been rebuilt.');}
-if(b.id==='edit-cash'){$('#cash-editor').hidden=false;b.setAttribute('aria-expanded','true');$('#current-cash').focus();$('#current-cash').select();}if(b.id==='cancel-cash'){dirtyForms.delete('cash-editor');$('#cash-editor').hidden=true;$('#edit-cash').setAttribute('aria-expanded','false');$('#edit-cash').focus();}if(b.dataset.start!==undefined)act(()=>start(state,Number(b.dataset.start),tasksFor(state,DATA)),'Research started and its cost deducted once.');if(b.dataset.complete!==undefined)act(()=>{const n=clone(state);n.status[b.dataset.complete]={state:'done'};return n;},'Research completion recorded.');if(b.hasAttribute('data-collect'))act(()=>collect(state,Date.now(),b.closest('.shipment').dataset.deliveryId),'Delivery payment added. Staff are available again.');if(b.dataset.filter){filter=b.dataset.filter;researchView={...researchView,filter};plannerUI.saveResearch({filter});renderResearch(tasksFor(state,DATA));dailyUI?.syncMode();}});
+if(b.hasAttribute('data-save-delivery-time')){const panel=b.closest('.shipment'),hours=panel.querySelector('[data-timer-hours]'),minutes=panel.querySelector('[data-timer-minutes]');if(!hours.reportValidity()||!minutes.reportValidity())return;const submittedTime=[hours.value,minutes.value];act(()=>{const n=clone(state),ship=n.ships.find(x=>x.id===panel.dataset.deliveryId);if(!ship)throw Error('No active delivery to edit.');ship.end=Date.now()+(Number(hours.value)*60+Number(minutes.value))*60000;return n;},'Delivery time updated. Your plan has been rebuilt.',{afterSave:()=>{if(hours.value===submittedTime[0]&&minutes.value===submittedTime[1])panel.querySelector('fieldset').hidden=true;}});}
+if(b.id==='edit-cash'){$('#cash-editor').hidden=false;b.setAttribute('aria-expanded','true');$('#current-cash').focus();$('#current-cash').select();}if(b.id==='cancel-cash'){dirtyForms.delete('cash-editor');balanceEdits.delete('current-cash');$('#cash-editor').hidden=true;$('#edit-cash').setAttribute('aria-expanded','false');$('#edit-cash').focus();}if(b.dataset.start!==undefined)act(()=>start(state,Number(b.dataset.start),tasksFor(state,DATA)),'Research started and its cost deducted once.');if(b.dataset.complete!==undefined)act(()=>{const n=clone(state);n.status[b.dataset.complete]={state:'done'};return n;},'Research completion recorded.');if(b.hasAttribute('data-collect'))act(()=>collect(state,Date.now(),b.closest('.shipment').dataset.deliveryId),'Delivery payment added. Staff are available again.');if(b.dataset.filter){filter=b.dataset.filter;researchView={...researchView,filter};plannerUI.saveResearch({filter});renderResearch(tasksFor(state,DATA));dailyUI?.syncMode();}});
 document.addEventListener('change',e=>{if(e.target.dataset.catalogIndex!==undefined){const index=Number(e.target.dataset.catalogIndex);act(()=>{const n=clone(state);n.legacy[index]=e.target.checked;return n;},'Research completion updated. Balances kept as recorded.');}if(e.target.dataset.status!==undefined){const id=Number(e.target.dataset.status);act(()=>{const n=clone(state),t=tasksFor(state,DATA).find(t=>t.id===id);n.status[id]={state:e.target.value,...(e.target.value==='active'?{end:Date.now()+t.hours*3600000}:{})};return n;},'Status corrected. Balances were kept as recorded.');}if(e.target.dataset.legacy!==undefined)act(()=>{const n=clone(state);n.legacy[e.target.dataset.legacy]=e.target.checked;return n;});});
 $('#research-start-search').oninput=renderResearchPicker;$('#research-start-item').onchange=renderResearchStartDetails;$('#research-paid').onchange=renderResearchStartDetails;
-$('#start-research').onsubmit=e=>{e.preventDefault();const paid=$('#research-paid').checked;act(()=>{const value=$('#research-start-item').value;if(value==='')throw Error('Choose a research item first.');return start(state,Number(value),tasksFor(state,DATA),Date.now(),paid);},paid?'Research started. Recorded balances kept as entered.':'Research started. Its cost was deducted once.');};
+$('#start-research').onsubmit=e=>{e.preventDefault();const paid=$('#research-paid').checked;act(()=>{const value=$('#research-start-item').value;if(value==='')throw Error('Choose a research item first.');return start(state,Number(value),tasksFor(state,DATA),Date.now(),paid);},paid?'Research started. Recorded balances kept as entered.':'Research started. Its cost was deducted once.',{form:e.currentTarget.id});};
 $('#search').oninput=()=>{researchView.search=$('#search').value;plannerUI.saveResearch({search:researchView.search});renderResearch(tasksFor(state,DATA));};$('#research-source').onchange=()=>{researchView.branch=$('#research-source').value;plannerUI.saveResearch({branch:researchView.branch});renderResearch(tasksFor(state,DATA));};$('#show-all').onclick=()=>{full=!full;render();};
 $('#research-layout').onchange=()=>{researchView.layout=$('#research-layout').value;plannerUI.saveResearch({layout:researchView.layout});renderResearch(tasksFor(state,DATA));};
 function inspectResearch(id){
@@ -411,7 +436,7 @@ $('#import').onchange=async e=>{
  try{
   const next=await readBackup(file);
   if(state!==previous)throw Error('Your HQ changed while reading the file. Review it before importing again.');
-  commit(next,'Backup restored.');
+  await commit(next,'Backup restored.');
  }catch(error){toast(error.message,true);}
  finally{e.target.value='';}
 };
@@ -421,13 +446,42 @@ plannerUI=createPlannerUI({getState:()=>state,persistence,commit,adopt:next=>{co
 setInterval(()=>{if(!document.hidden)updateTimers();},1000);
 setInterval(()=>{if(!editing()&&!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName))render();else updateTimers();},60000);
 $('#persistent-error button').onclick=()=>$('#persistent-error').hidden=true;
-function reviewLatest(){if(!deferredState)return;try{const raw=persistence.readRaw(),next=raw?validate(JSON.parse(raw)):deferredState;dirtyForms.clear();$$('fieldset.research-timer-editor,fieldset.delivery-timer-editor').forEach(el=>el.hidden=true);plannerUI.existingAccount(next);state=next;setupResearch.reset();deferredState=null;$('#remote-update').hidden=true;render();}catch(error){toast(error.message,true);}}
-$('#review-remote').onclick=()=>{if(hasDrafts()){$('#review-edits-dialog').showModal();$('#cancel-review-edits').focus();return;}reviewLatest();};
+function reviewLatest(keepBalances=false){
+ if(!deferredState||commitPending)return;
+ try{
+  const raw=persistence.readRaw(),next=raw?validate(JSON.parse(raw)):deferredState;
+  const balances=keepBalances?captureDrafts().filter(d=>['inventory','cash-editor'].includes(d.id))
+   .map(d=>({...d,fields:d.fields.filter(field=>balanceEdits.has(field.id))})).filter(d=>d.fields.length):[];
+  if(!persistence.user&&raw)persistence.receiveStorage();
+  dirtyForms.clear();balanceEdits.clear();
+  $$('fieldset.research-timer-editor,fieldset.delivery-timer-editor').forEach(el=>el.hidden=true);
+  plannerUI.existingAccount(next);state=next;setupResearch.reset();deferredState=null;$('#remote-update').hidden=true;render();
+  if(balances.length){
+   restoreDrafts(balances);
+   for(const draft of balances){dirtyForms.add(draft.id);for(const field of draft.fields)balanceEdits.add(field.id);}
+   if(balances.some(d=>d.id==='cash-editor'))$('#edit-cash').setAttribute('aria-expanded','true');
+   syncFeedback();
+  }
+ }catch(error){toast(error.message,true);}
+}
+const keepBalances=document.createElement('button');
+keepBalances.type='button';keepBalances.className='secondary';keepBalances.textContent='Review and keep balance edits';
+$('#discard-review-edits').before(keepBalances);
+keepBalances.onclick=()=>{$('#review-edits-dialog').close();reviewLatest(true);};
+$('#review-remote').onclick=()=>{
+ if(hasDrafts()){
+  keepBalances.hidden=!balanceEdits.size||[...dirtyForms].some(id=>!['inventory','cash-editor'].includes(id))||
+   Boolean(document.querySelector('fieldset.research-timer-editor:not([hidden]),fieldset.delivery-timer-editor:not([hidden])'))||
+   Boolean(pileEditor.active||workspace?.hasDrafts||setupResearch?.hasDrafts||plannerUI?.dirty);
+  $('#review-edits-dialog').showModal();$('#cancel-review-edits').focus();return;
+ }
+ reviewLatest();
+};
 $('#cancel-review-edits').onclick=()=>$('#review-edits-dialog').close();$('#discard-review-edits').onclick=()=>{$('#review-edits-dialog').close();reviewLatest();};
 render();
 
 
-document.addEventListener('submit',e=>{if(e.target.id!=='cash-editor')return;e.preventDefault();act(()=>({...clone(state),cash:input('current-cash')}),'Cash balance updated. Your plan has been rebuilt.');});
+document.addEventListener('submit',e=>{if(e.target.id!=='cash-editor')return;e.preventDefault();act(()=>({...clone(state),cash:input('current-cash')}),'Cash balance updated. Your plan has been rebuilt.',{form:e.target.id});});
 
 window.addEventListener('storage',e=>{if(e.key===persistence.key&&e.newValue){try{receiveIncoming(persistence.receiveStorage(),{reason:'remote'});}catch{storageOk=false;}syncFeedback();}});
 
@@ -446,8 +500,8 @@ $('#guide-export').onclick=()=>$('#export').click();
 $('#guide-import').onclick=()=>$('#import').click();
 
 const setupRequirements = 'Save your research power, storage and first visit in Planning settings before finishing setup.';
-$('#finish-setup').onclick = () => {
- const result = act(() => {
+$('#finish-setup').onclick = async () => {
+ const result = await act(() => {
   const n = clone(state);
   if (n.power <= 0 || metrics(n, DATA.wiki).capacity <= 0 || nextVisit(n) === null) throw Error(setupRequirements);
   n.setupComplete = true;

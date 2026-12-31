@@ -52,18 +52,28 @@ export function createStockEditor(getState,wiki,save){
  }
  add.onclick=()=>append(resources.find(k=>!entries().some(([v])=>v===k))).focus();
  dialog.oninput=review;
- $('#pile-cancel').onclick=()=>dialog.close();
- let source;
- $('form').onsubmit=e=>{
+ const form=$('form');
+ let source,saving=false;
+ $('#pile-cancel').onclick=()=>{if(!saving)dialog.close();};
+ dialog.addEventListener('cancel',event=>{if(saving)event.preventDefault();});
+ form.onsubmit=async e=>{
   e.preventDefault();
+  if(saving)return;
   if(source!==getState()){note.textContent='HQ changed. Cancel and reopen to review the latest values.';return;}
   if(!review())return;
+  let errorMessage;
+  saving=true;form.inert=true;
   try{
-   const result=save(applyStock(source,entries(),capacity()),'Stockpile goal saved.');
-   if(result?.persisted)dialog.close();else note.textContent='Could not save. Review the current HQ.';
-  }catch(error){note.textContent=error.message;}
+   const result=await save(applyStock(source,entries(),capacity()),'Stockpile goal saved.');
+   if(!result?.persisted)throw Error('Could not save. Review the current HQ.');
+  }catch(error){errorMessage=error.message||'Could not save your stockpile goal.';}
+  finally{form.inert=false;saving=false;}
+  if(!dialog.open)return;
+  if(errorMessage){note.textContent=errorMessage;$('#pile-apply').focus({preventScroll:true});}
+  else dialog.close();
  };
  function open(){
+  if(dialog.open||saving)return;
   source=getState();rows.replaceChildren();
   const saved=stock(source).rows;
   if(saved.length)for(const r of saved)append(resources[r.resource],r.required);

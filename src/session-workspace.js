@@ -9,7 +9,7 @@ import {resourceMarkup} from './resource-ui.js';
 const escape=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const short=['CM','PM','Fuel','Equipment'];
 export function createSessionWorkspace({getState,commit,data,date,money,getForecast}){
- const dialog=document.querySelector('#finish-session-dialog'),$=s=>dialog.querySelector(s),$$=s=>[...dialog.querySelectorAll(s)];let context=null,trigger=null,opening=null;
+ const dialog=document.querySelector('#finish-session-dialog'),$=s=>dialog.querySelector(s),$$=s=>[...dialog.querySelectorAll(s)];let context=null,trigger=null,opening=null,saving=false;
  const total=(s,area)=>Object.values(s.staff[area]).reduce((n,x)=>n+x,0);
  const quantity=n=>(Math.floor(n*100)/100).toLocaleString('en-US');
  const resources=resourceMarkup;
@@ -26,17 +26,28 @@ export function createSessionWorkspace({getState,commit,data,date,money,getForec
   if(context.dirty.has('balances'))actions.push({type:'balances',cash:number('#ws-cash',report),res:short.map((_,i)=>number(`#ws-resource-${i}`,report))});
   return actions;
  }
- function write(actions,label,{close=false,after}={}){
+ async function write(actions,label,{close=false,after}={}){
+  if(saving)return false;
+  const owner=context,submitter=document.activeElement;
   try{
    ensureCurrent();const all=[...readDrafts(),...actions];if(!all.length){after?.();if(close)dialog.close();else{if(after)render();status(after?label:'Everything is already saved.');}return true;}
-   const next=applySessionBatch(getState(),all,data,Date.now()),result=commit(next,label);context.revision=getState().revision;context.dirty.clear();context.plan.ready=false;after?.();
+   const next=applySessionBatch(getState(),all,data,Date.now());
+   saving=true;dialog.inert=true;
+   try{
+    const result=await commit(next,label);
+    if(!result?.persisted)throw Error('Could not save your check-in updates.');
+   }finally{
+    dialog.inert=false;saving=false;
+   }
+   if(context!==owner||!dialog.open)return false;
+   context.revision=getState().revision;context.dirty.clear();context.plan.ready=false;after?.();
    if(close){dialog.close();return true;}
    const scroll=dialog.querySelector('.ws-body').scrollTop;render();dialog.querySelector('.ws-body').scrollTop=scroll;
-   refreshPlan(true);status(result?.persisted===false?'Recorded for this open page, but browser storage failed. Export a backup before closing.':label);return true;
-  }catch(error){status(error.message,true);return false;}
+   refreshPlan(true);status(label);return true;
+  }catch(error){if(context===owner&&dialog.open){status(error.message,true);if(submitter?.isConnected)submitter.focus({preventScroll:true});}return false;}
  }
  function plan(result){const row=result.rows[0];return {ready:true,starts:[...(row?.starts||[])],researchSteps:row?.researchSteps||[],time:row?.time??Date.now(),visitMinutes:getState().visitMinutes??5,assign:row?.assign||[...getState().assign],productionBuffer:row?.productionBuffer,sold:row?.sold||0,delivery:plannedDelivery(row)};}
- async function refreshPlan(explicit=false){const reference=context;if(!reference)return;reference.plan.ready=false;const revision=getState().revision;try{const result=await getForecast(context.extra?{mode:'extra',scheduled:context.scheduled}:null);if(context!==reference||revision!==getState().revision)return;if(context.dirty.size||(!explicit&&(context.inputDrafts.size||dialog.querySelector('input:focus,select:focus')))){status('New suggestions are ready. Save or discard pending edits, then choose Update suggestions.');return;}context.plan=plan(result);for(const id of context.manualStarts)if(!context.plan.starts.includes(id))context.plan.starts.push(id);const scroll=$('.ws-body').scrollTop;render();$('.ws-body').scrollTop=scroll;}catch(error){if(context===reference&&revision===getState().revision)status(error.message,true);}}
+ async function refreshPlan(explicit=false){const reference=context;if(!reference||saving)return;reference.plan.ready=false;const revision=getState().revision;try{const result=await getForecast(context.extra?{mode:'extra',scheduled:context.scheduled}:null);if(saving||context!==reference||revision!==getState().revision)return;if(context.dirty.size||(!explicit&&(context.inputDrafts.size||dialog.querySelector('input:focus,select:focus')))){status('New suggestions are ready. Save or discard pending edits, then choose Update suggestions.');return;}context.plan=plan(result);for(const id of context.manualStarts)if(!context.plan.starts.includes(id))context.plan.starts.push(id);const scroll=$('.ws-body').scrollTop;render();$('.ws-body').scrollTop=scroll;}catch(error){if(!saving&&context===reference&&revision===getState().revision)status(error.message,true);}}
 
  function timer(kind,id,end){const mins=Math.max(0,Math.ceil((end-Date.now())/60000));return `<details class="ws-timer" data-ws-timer="${kind}" data-ws-id="${id}"><summary>Edit remaining time</summary><div class="timer-fields"><label>Hours<input data-ws-hours type="number" min="0" max="8760" step="1" required value="${Math.floor(mins/60)}"></label><label>Minutes<input data-ws-minutes type="number" min="0" max="59" step="1" required value="${mins%60}"></label></div>${button('timer','Save time')}</details>`;}
  function balanceFields(s){return `<form class="ws-card ws-balances" data-ws-form="balances"><div class="ws-section-title"><div><h3>1. Cash & resources</h3><p>Enter your current in-game totals. Recorded actions below update these balances automatically.</p></div><span class="tag">Recorded ${date(s.snapshot,true)}</span></div><div class="ws-balance-grid"><label>Cash (USD)<input id="ws-cash" type="number" min="0" step="0.01" required value="${s.cash}"></label>${short.map((name,i)=>`<label>${name}<small>${LABELS[i]}</small><input id="ws-resource-${i}" type="number" min="0" step="1" required value="${s.res[i]}"></label>`).join('')}</div><div class="ws-card-footer"><button type="submit" class="secondary">Save balances</button><small>After recording actions, you can correct these to the final totals shown in-game.</small></div></form>`;}
@@ -93,8 +104,8 @@ export function createSessionWorkspace({getState,commit,data,date,money,getForec
   $$('[data-ws-action="collect"]').forEach(el=>{const ship=s.ships.find(x=>x.id===el.dataset.wsId);if(!ship)return;el.disabled=ship.end>Date.now();el.textContent=$('#ws-collected-'+ship.id).checked?'Record collection · cash unchanged':'Record collection · +'+money(ship.value);});
  }
  function dirty(section){context.dirty.add(section);$('#workspace-unsaved').hidden=false;refreshEligibility();}
- function close(){if(context?.dirty.size){$('#workspace-close-warning').hidden=false;$('#workspace-save-close').focus();return;}dialog.close();}
- function saveAndFinish(){if(!context)return;context.dirty.add('balances');const extra=context.extra;write([{type:extra?'finish-extra':'finish',scheduled:context.scheduled,...(extra?{token:context.extraToken,openedAt:context.openedAt}:{})}],extra?'Session: extra check-in finished; scheduled visit retained.':'Session finished: '+date(context.scheduled)+'. Recorded updates saved.',{close:true});}
+ function close(){if(saving)return;if(context?.dirty.size){$('#workspace-close-warning').hidden=false;$('#workspace-save-close').focus();return;}dialog.close();}
+ function saveAndFinish(){if(!context||saving)return;context.dirty.add('balances');const extra=context.extra;write([{type:extra?'finish-extra':'finish',scheduled:context.scheduled,...(extra?{token:context.extraToken,openedAt:context.openedAt}:{})}],extra?'Session: extra check-in finished; scheduled visit retained.':'Session finished: '+date(context.scheduled)+'. Recorded updates saved.',{close:true});}
  function run(action){
   const s=getState();
   switch(action){
@@ -102,7 +113,7 @@ export function createSessionWorkspace({getState,commit,data,date,money,getForec
    case 'dispatch':if(!context.plan.ready&&!context.inputDrafts.has('#ws-dispatch-quantity')&&!context.inputDrafts.has('#ws-dispatch-resource'))throw Error('Wait for updated suggestions, or enter the actual delivery you sent.');return write([{type:'dispatch',resource:number('#ws-dispatch-resource'),quantity:number('#ws-dispatch-quantity'),alreadyReflected:$('#ws-dispatch-reflected').checked,token:context.dispatchToken}],'Session: outgoing delivery recorded');
   }
  }
- dialog.addEventListener('submit',event=>{const form=event.target.closest('[data-ws-form]');if(!form)return;event.preventDefault();try{run(form.dataset.wsForm);}catch(error){status(error.message,true);}});
+ dialog.addEventListener('submit',event=>{const form=event.target.closest('[data-ws-form]');if(!form)return;event.preventDefault();if(saving)return;try{run(form.dataset.wsForm);}catch(error){status(error.message,true);}});
  dialog.addEventListener('input',event=>{
   if(!context)return;const form=event.target.closest('[data-ws-form]');if(form&&['balances','staff','ops','ranks'].includes(form.dataset.wsForm))dirty(form.dataset.wsForm);
   rememberInput(event.target);if(event.target.id==='ws-research-search')filterResearch();
@@ -116,6 +127,7 @@ export function createSessionWorkspace({getState,commit,data,date,money,getForec
   refreshEligibility();
  });
  dialog.addEventListener('click',event=>{
+  if(saving){event.preventDefault();return;}
   if(event.detail>1&&event.target.closest('button,input[type=checkbox],label.checkbox')){event.preventDefault();return;}
   const summary=event.target.closest('[data-ws-timer] > summary');if(context&&summary){const details=summary.parentElement;if(!details.open){const state=getState(),id=details.dataset.wsId,end=details.dataset.wsTimer==='delivery'?state.ships.find(x=>x.id===id)?.end:state.status[Number(id)]?.end;if(end!=null){const minutes=Math.max(0,Math.ceil((end-Date.now())/60000));details.querySelector('[data-ws-hours]').value=Math.floor(minutes/60);details.querySelector('[data-ws-minutes]').value=minutes%60;}}}
   const el=event.target.closest('[data-ws-action]');if(!el||!context)return;
@@ -134,10 +146,10 @@ export function createSessionWorkspace({getState,commit,data,date,money,getForec
  $('#cancel-finish-dialog').onclick=$('#close-finish-dialog').onclick=close;
  $('#confirm-finish-dialog').onclick=saveAndFinish;
  $('#workspace-save-close').onclick=()=>write([],'Session: pending updates saved',{close:true});
- $('#workspace-discard-close').onclick=()=>dialog.close();
+ $('#workspace-discard-close').onclick=()=>{if(!saving)dialog.close();};
  $('#workspace-refresh').onclick=()=>{write([],'Session: suggestions refreshed',{after:()=>{refreshPlan(true);}});};
  setInterval(()=>{if(!context||!dialog.open)return;if(context.extra&&Date.now()>=context.scheduled)$('#finish-dialog-date').textContent='Your scheduled visit is now due. Finish this extra check-in, then open the scheduled visit.';$$('[data-ws-due]').forEach(el=>{const end=Number(el.dataset.wsDue),minutes=Math.max(0,Math.ceil((end-Date.now())/60000)),left=Math.floor(minutes/60)+'h '+String(minutes%60).padStart(2,'0')+'m';if(el.closest('[data-ws-ship]')){el.textContent=end<=Date.now()?'Ready to collect':left+' remaining';el.classList.toggle('active',end>Date.now());}else el.textContent=researchCountdown(end)+(end>Date.now()?' · due '+date(end,true):'');});refreshEligibility();},1000);
- dialog.addEventListener('cancel',event=>{if(context?.dirty.size){event.preventDefault();close();}});
+ dialog.addEventListener('cancel',event=>{if(saving||context?.dirty.size){event.preventDefault();close();}});
  dialog.addEventListener('close',()=>{
   // The old dialog's close event may run after the next check-in starts.
   // Never clear the new editor or replace its pending extra-visit forecast.
@@ -150,14 +162,14 @@ export function createSessionWorkspace({getState,commit,data,date,money,getForec
   if(target?.isConnected)target.focus();else document.querySelector('#finish-session').focus();
  });
  return {
-  onForecastChange(view){if(!context||!dialog.open)return;if(view.pending){context.plan.ready=false;refreshEligibility();}else if(!view.error)refreshPlan();},
+  onForecastChange(view){if(!context||!dialog.open||saving)return;if(view.pending){context.plan.ready=false;refreshEligibility();}else if(!view.error)refreshPlan();},
   get forecastContext(){
    if(opening)return opening.visit;
    return dialog.open&&context?.extra?{mode:'extra',scheduled:context.scheduled}:null;
   },
   get hasDrafts(){return Boolean(context?.dirty.size);},
   async open(scheduled,element,section,extra=false){
-   if(dialog.open||opening)return;if(scheduled!==nextVisit(getState()))throw Error('The current session changed. Review it first.');
+   if(dialog.open||opening||saving)return;if(scheduled!==nextVisit(getState()))throw Error('The current session changed. Review it first.');
    const openedAt=Date.now();if(extra&&(!getState().setupComplete||scheduled<=openedAt))throw Error('Use the scheduled check-in once your visit is due.');
    const revision=getState().revision;
    opening={visit:extra?{mode:'extra',scheduled}:null};

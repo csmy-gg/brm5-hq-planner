@@ -1,5 +1,6 @@
 import {createClient} from '@supabase/supabase-js';
 import {saveSignature} from './save-state.js';
+import {withGuestSaveLock} from './guest-save-lock.js';
 
 const copy=value=>JSON.parse(JSON.stringify(value));
 const token=()=>globalThis.crypto.randomUUID();
@@ -15,6 +16,14 @@ export function createPersistence({validate,empty,onChange=()=>{},onStatus=()=>{
  const guestKey=(!client&&typeof __HQ_QA_GUEST_KEY__==='string')?__HQ_QA_GUEST_KEY__:prefix+':guest';
  const accountKey=id=>prefix+':account:'+id;
  const activeKey=()=>user?accountKey(user.id):guestKey;
+ function withWriteLock(write){
+  if(user)return write();
+  const epoch=generation;
+  return withGuestSaveLock(guestKey,()=>{
+   if(epoch!==generation)throw Error('The active HQ changed. Save was cancelled.');
+   return write();
+  });
+ }
  function read(k=activeKey()){const raw=storage.getItem(k);if(!raw)return null;const e=JSON.parse(raw);if(e?.format!==1||!Number.isInteger(e.baseRevision)||e.baseRevision<0||typeof e.dirty!=='boolean'||typeof e.mutationId!=='string')throw Error('Saved HQ could not be read. Export or restore a backup before continuing.');e.profile=validate(e.profile);return e;}
  function persist(e){storage.setItem(activeKey(),JSON.stringify(e));envelope=e;hasDeviceSave=true;}
  function fresh(profile=empty()){return {format:1,profile:validate(profile),baseRevision:0,dirty:false,mutationId:token()};}
@@ -110,6 +119,7 @@ export function createPersistence({validate,empty,onChange=()=>{},onStatus=()=>{
   get canReset(){return !busy&&!running&&!choice&&!problem&&!envelope?.dirty&&(!user||globalThis.navigator?.onLine!==false);},
   get hasDeviceSave(){return hasDeviceSave;},
   load(){envelope=read();hasDeviceSave=Boolean(envelope);envelope??=fresh();return copy(envelope.profile);},
+  withWriteLock,
   readRaw(){const latest=read();return latest?JSON.stringify(latest.profile):null;},
   receiveStorage(){
    const latest=read();
@@ -141,6 +151,7 @@ export function createPersistence({validate,empty,onChange=()=>{},onStatus=()=>{
    const {error}=await client.auth.signOut({scope:'local'});if(error)throw Error('Could not sign out. Reconnect and try again.');await switchUser(null);
   },
   async resetProfile(){
+   return withWriteLock(async()=>{
    if(!this.canReset)throw Error('Finish syncing and resolve account save issues before resetting.');
    const latest=read();if(latest&&latest.profile.revision!==envelope.profile.revision)throw Error('Progress changed in another tab. Review the latest save before resetting.');
    const epoch=generation,originalMutation=envelope.mutationId,originalRevision=envelope.profile.revision;busy=true;listeners();
@@ -157,6 +168,7 @@ export function createPersistence({validate,empty,onChange=()=>{},onStatus=()=>{
    if(epoch!==generation)throw Error('The active account changed while resetting.');
    if(choice||envelope.dirty)throw Error(choice?'Reset conflicted with another device. Review saves; your previous HQ is preserved in recovery.':'Reset is saved on this device and waiting to sync. Keep this device copy until the account save succeeds.');
    return copy(envelope.profile);
+   });
   },
   async resolve(which){
    if(!choice||busy)throw Error('No save choice is waiting.');
